@@ -572,6 +572,13 @@ int msm_smem_cache_operations(struct dma_buf *dbuf,
 		return rc;
 	}
 
+	/*
+	 * On arm64 the device-side sync (end_cpu_access) only ever cleans,
+	 * and a CPU-side sync (begin_cpu_access) invalidates unless the
+	 * direction is DMA_TO_DEVICE. Clean with a TO_DEVICE pair and
+	 * invalidate with a FROM_DEVICE pair, cleaning first when both are
+	 * asked for so that no dirty line is dropped.
+	 */
 	switch (cache_op) {
 	case SMEM_CACHE_CLEAN:
 	case SMEM_CACHE_CLEAN_INVALIDATE:
@@ -581,9 +588,11 @@ int msm_smem_cache_operations(struct dma_buf *dbuf,
 			break;
 		rc = dma_buf_end_cpu_access_partial(dbuf, DMA_TO_DEVICE,
 				offset, size);
-		break;
+		if (rc || cache_op == SMEM_CACHE_CLEAN)
+			break;
+		fallthrough;
 	case SMEM_CACHE_INVALIDATE:
-		rc = dma_buf_begin_cpu_access_partial(dbuf, DMA_TO_DEVICE,
+		rc = dma_buf_begin_cpu_access_partial(dbuf, DMA_FROM_DEVICE,
 				offset, size);
 		if (rc)
 			break;
