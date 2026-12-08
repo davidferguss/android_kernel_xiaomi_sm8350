@@ -764,7 +764,7 @@ static int qrtr_pad_word_pskb(struct sk_buff *skb)
 					count += p_len;
 					padding_len -= d_len;
 					skb->len += d_len;
-					skb->data_len += padding_len;
+					skb->data_len += d_len;
 					continue;
 				}
 
@@ -1431,6 +1431,8 @@ int qrtr_endpoint_register(struct qrtr_endpoint *ep, unsigned int net_id,
 		rc = xa_insert(&node->no_wake_svc, no_wake->arr[i], node,
 			       GFP_KERNEL);
 		if (rc) {
+			xa_destroy(&node->no_wake_svc);
+			kthread_stop(node->task);
 			kfree(node);
 			return rc;
 		}
@@ -1496,7 +1498,7 @@ static void qrtr_fwd_del_proc(struct qrtr_node *src, unsigned int nid)
 
 		skb = qrtr_alloc_ctrl_packet(&pkt, GFP_KERNEL);
 		if (!skb)
-			return;
+			break;
 
 		pkt->cmd = cpu_to_le32(QRTR_TYPE_DEL_PROC);
 		pkt->proc.rsvd = QRTR_DEL_PROC_MAGIC;
