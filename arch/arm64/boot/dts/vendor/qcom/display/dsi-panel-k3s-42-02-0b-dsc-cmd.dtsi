@@ -139,6 +139,7 @@
 					39 01 00 00 00 00 03 B2 08 08
 					/* 3.5 Frame Rate 60Hz GIR ON*/
 					39 01 00 00 00 00 02 2F 03
+					39 01 00 00 00 00 02 26 00
 					/* 3.6 GIR OFF */
 					39 01 00 00 00 00 02 5F 00
 					/* 3.7 DBV */
@@ -158,6 +159,7 @@
 				qcom,mdss-dsi-timing-switch-command = [
 					/* Frame Rate 60Hz GIR ON*/
 					39 00 00 00 00 00 02 2F 03
+					39 00 00 00 00 00 02 26 00
 					39 01 00 00 00 00 02 5F 00
 				];
 				qcom,mdss-dsi-timing-switch-command-state = "dsi_hs_mode";
