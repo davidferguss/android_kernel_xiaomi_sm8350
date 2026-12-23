@@ -1602,8 +1602,13 @@ static int dpcm_add_paths(struct snd_soc_pcm_runtime *fe, int stream,
 	struct snd_pcm_substream *fe_substream = snd_soc_dpcm_get_substream(fe, stream);
 	int i, new = 0, err;
 
-	/* don't connect if FE is not running */
-	if (!fe_substream->runtime && !fe->fe_compr)
+	/*
+	 * don't connect if FE is not running. fe_substream is NULL when the FE
+	 * has no such stream: two FEs can share a CPU DAI (vili: MultiMedia10
+	 * and the playback only Compress3), so the DAI is active for a capture
+	 * this FE does not have. Same guard as Momo5418's haydn port (98aad6b03).
+	 */
+	if (!fe_substream || (!fe_substream->runtime && !fe->fe_compr))
 		return new;
 
 	/* Create any new FE <--> BE connections */
