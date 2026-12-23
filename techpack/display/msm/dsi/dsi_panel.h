@@ -257,6 +257,11 @@ struct dsi_panel {
 	bool is_twm_en;
 	bool skip_panel_off;
 	bool panel_initialized;
+
+	/* GIR (flat mode) gain read from register B8 at the first power on */
+	bool gir_read_b8;
+	bool gir_param_valid;
+	u8 gir_param[4];
 	bool te_using_watchdog_timer;
 	struct dsi_qsync_capabilities qsync_caps;
 

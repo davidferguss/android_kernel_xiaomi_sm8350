@@ -10,6 +10,7 @@
 #include <linux/err.h>
 
 #include <drm/mi_disp_notifier.h>
+#include <video/mipi_display.h>
 
 #include "msm_drv.h"
 #include "sde_connector.h"
@@ -3425,8 +3426,18 @@ static ssize_t dsi_host_transfer(struct mipi_dsi_host *host,
 				(display->enabled))
 			cmd_flags |= DSI_CTRL_CMD_CUSTOM_DMA_SCHED;
 
+		if (msg->type == MIPI_DSI_DCS_READ)
+			cmd_flags |= DSI_CTRL_CMD_READ;
+
 		rc = dsi_ctrl_cmd_transfer(display->ctrl[ctrl_idx].ctrl, msg,
 				&cmd_flags);
+		if (msg->type == MIPI_DSI_DCS_READ && rc <= 0) {
+			DSI_ERR("[%s] read transfer failed, rc=%d\n",
+			       display->name, rc);
+			if (!rc)
+				rc = -EIO;
+			goto error_disable_cmd_engine;
+		}
 		if (rc < 0) {
 			DSI_ERR("[%s] cmd transfer failed, rc=%d\n",
 			       display->name, rc);

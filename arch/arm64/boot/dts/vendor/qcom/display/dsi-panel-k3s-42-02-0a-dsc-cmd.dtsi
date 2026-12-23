@@ -262,6 +262,7 @@
 
 	mi,flatmode-update-flag;
 	mi,flatmode-on-b9-index = <3>;
+	qcom,mdss-dsi-gir-read-b8;
 
 	/* IRQF_ONESHOT | IRQF_TRIGGER_RISING */
 	mi,esd-err-irq-gpio = <&tlmm 75 0x2001>;

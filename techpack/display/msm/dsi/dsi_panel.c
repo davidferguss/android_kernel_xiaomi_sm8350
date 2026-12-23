@@ -2337,6 +2337,9 @@ static int dsi_panel_parse_misc_features(struct dsi_panel *panel)
 	panel->ulps_feature_enabled =
 		utils->read_bool(utils->data, "qcom,ulps-enabled");
 
+	panel->gir_read_b8 =
+		utils->read_bool(utils->data, "qcom,mdss-dsi-gir-read-b8");
+
 	DSI_DEBUG("%s: ulps feature %s\n", __func__,
 		(panel->ulps_feature_enabled ? "enabled" : "disabled"));
 
@@ -5101,6 +5104,140 @@ int dsi_panel_post_switch(struct dsi_panel *panel)
 	return rc;
 }
 
+static int dsi_panel_gir_xfer(struct dsi_panel *panel, u8 type,
+			      const u8 *tx, size_t tx_len, u8 *rx, size_t rx_len)
+{
+	const struct mipi_dsi_host_ops *ops = panel->host->ops;
+	struct mipi_dsi_msg msg = {
+		.channel = 0,
+		.type = type,
+		.flags = MIPI_DSI_MSG_LASTCOMMAND | MIPI_DSI_MSG_USE_LPM,
+		.tx_len = tx_len,
+		.tx_buf = tx,
+		.rx_len = rx_len,
+		.rx_buf = rx,
+	};
+	ssize_t len = ops->transfer(panel->host, &msg);
+
+	if (len < 0)
+		return len;
+	if (rx && len != rx_len)
+		return -EIO;
+	return 0;
+}
+
+static int dsi_panel_gir_write(struct dsi_panel *panel, const u8 *buf,
+			       size_t len)
+{
+	return dsi_panel_gir_xfer(panel, MIPI_DSI_DCS_LONG_WRITE, buf, len,
+				  NULL, 0);
+}
+
+/*
+ * Once the gain is known, select the GIR frame rate values (60 Hz 2F 03,
+ * 120 Hz 2F 04) instead of the plain ones (2F 01, 2F 02) everywhere the
+ * panel commands set the rate, so rate switches keep GIR on.
+ */
+static void dsi_panel_gir_use_gir_rates(struct dsi_panel *panel)
+{
+	static const enum dsi_cmd_set_type sets[] = {
+		DSI_CMD_SET_ON, DSI_CMD_SET_TIMING_SWITCH, DSI_CMD_SET_NOLP,
+	};
+	struct dsi_display *display =
+		container_of(panel->host, struct dsi_display, host);
+	u32 i, j, k;
+
+	if (!display || !display->modes)
+		return;
+
+	for (i = 0; i < panel->num_display_modes; i++) {
+		struct dsi_display_mode_priv_info *priv =
+			display->modes[i].priv_info;
+
+		if (!priv)
+			continue;
+		for (j = 0; j < ARRAY_SIZE(sets); j++) {
+			struct dsi_panel_cmd_set *set = &priv->cmd_sets[sets[j]];
+
+			for (k = 0; k < set->count; k++) {
+				u8 *tx = (u8 *)set->cmds[k].msg.tx_buf;
+
+				if (tx && set->cmds[k].msg.tx_len == 2 &&
+				    tx[0] == 0x2F && (tx[1] == 0x01 || tx[1] == 0x02))
+					tx[1] += 2;
+			}
+		}
+	}
+}
+
+/*
+ * Panels whose GIR needs a per-unit gain (0a): read it from B8 on page 0
+ * at offset 3F, then write it to B9 on page 8 at offset 07 and switch the
+ * Demura gain (C0 44 at offset 08), as the stock flat mode on command does.
+ * The panel forgets these on sleep in, so send them on every power on.
+ */
+static void dsi_panel_gir_enable(struct dsi_panel *panel)
+{
+	static const u8 page0[] = { 0xF0, 0x55, 0xAA, 0x52, 0x08, 0x00 };
+	static const u8 page8[] = { 0xF0, 0x55, 0xAA, 0x52, 0x08, 0x08 };
+	static const u8 offset3f[] = { 0x6F, 0x3F };
+	static const u8 offset07[] = { 0x6F, 0x07 };
+	static const u8 offset08[] = { 0x6F, 0x08 };
+	static const u8 demura[] = { 0xC0, 0x44 };
+	u8 b9[5] = { 0xB9 };
+	int rc;
+
+	if (!panel->gir_param_valid) {
+		u8 reg = 0xB8;
+		u8 rate[2] = { 0x2F, 0x03 };
+
+		rc = dsi_panel_gir_write(panel, page0, sizeof(page0));
+		if (!rc)
+			rc = dsi_panel_gir_write(panel, offset3f,
+						 sizeof(offset3f));
+		if (!rc)
+			rc = dsi_panel_gir_xfer(panel, MIPI_DSI_DCS_READ, &reg, 1,
+						panel->gir_param,
+						sizeof(panel->gir_param));
+		if (rc) {
+			DSI_ERR("[%s] GIR gain read failed, rc=%d; GIR stays off\n",
+				panel->name, rc);
+			panel->gir_read_b8 = false;
+			return;
+		}
+
+		DSI_INFO("[%s] GIR gain %02x %02x %02x %02x\n", panel->name,
+			 panel->gir_param[0], panel->gir_param[1],
+			 panel->gir_param[2], panel->gir_param[3]);
+		panel->gir_param_valid = true;
+		dsi_panel_gir_use_gir_rates(panel);
+
+		/* The on commands just sent still used the plain rate value */
+		if (panel->cur_mode &&
+		    panel->cur_mode->timing.refresh_rate > 60)
+			rate[1] = 0x04;
+		rc = dsi_panel_gir_write(panel, rate, sizeof(rate));
+		if (rc)
+			goto error;
+	}
+
+	memcpy(&b9[1], panel->gir_param, sizeof(panel->gir_param));
+	rc = dsi_panel_gir_write(panel, page8, sizeof(page8));
+	if (!rc)
+		rc = dsi_panel_gir_write(panel, offset07, sizeof(offset07));
+	if (!rc)
+		rc = dsi_panel_gir_write(panel, b9, sizeof(b9));
+	if (!rc)
+		rc = dsi_panel_gir_write(panel, page0, sizeof(page0));
+	if (!rc)
+		rc = dsi_panel_gir_write(panel, offset08, sizeof(offset08));
+	if (!rc)
+		rc = dsi_panel_gir_write(panel, demura, sizeof(demura));
+error:
+	if (rc)
+		DSI_ERR("[%s] GIR enable failed, rc=%d\n", panel->name, rc);
+}
+
 int dsi_panel_enable(struct dsi_panel *panel)
 {
 	int rc = 0;
@@ -5118,6 +5255,9 @@ int dsi_panel_enable(struct dsi_panel *panel)
 		       panel->name, rc);
 	else
 		panel->panel_initialized = true;
+
+	if (!rc && panel->gir_read_b8)
+		dsi_panel_gir_enable(panel);
 	mutex_unlock(&panel->panel_lock);
 
 	if(panel->hbm_enabled)
