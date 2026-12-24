@@ -115,7 +115,7 @@ static int battery_chg_fw_write(struct battery_chg_dev *bcdev, void *data,
 	return rc;
 }
 
-int battery_chg_write(struct battery_chg_dev *bcdev, void *data,
+static int __battery_chg_write(struct battery_chg_dev *bcdev, void *data,
 				int len)
 {
 	int rc;
@@ -141,12 +141,24 @@ int battery_chg_write(struct battery_chg_dev *bcdev, void *data,
 					msecs_to_jiffies(BC_WAIT_TIME_MS));
 		if (!rc) {
 			pr_err("Error, timed out sending message\n");
-			mutex_unlock(&bcdev->rw_lock);
+			rc = -ETIMEDOUT;
+		} else {
+			rc = 0;
 		}
-
-		rc = 0;
 	}
 	mutex_unlock(&bcdev->rw_lock);
+
+	return rc;
+}
+
+/*
+ * Reads keep returning the last known values when the charger firmware
+ * does not answer in time.
+ */
+int battery_chg_write(struct battery_chg_dev *bcdev, void *data,
+				int len)
+{
+	__battery_chg_write(bcdev, data, len);
 
 	return 0;
 }
@@ -167,7 +179,7 @@ int write_property_id(struct battery_chg_dev *bcdev,
 		pr_debug("psy: %s prop_id: %u val: %u\n", pst->psy->desc->name,
 			req_msg.property_id, val);
 
-	return battery_chg_write(bcdev, &req_msg, sizeof(req_msg));
+	return __battery_chg_write(bcdev, &req_msg, sizeof(req_msg));
 }
 
 int read_property_id(struct battery_chg_dev *bcdev,
