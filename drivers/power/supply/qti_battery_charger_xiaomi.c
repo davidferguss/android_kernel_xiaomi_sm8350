@@ -3234,9 +3234,7 @@ static ssize_t sport_mode_show(struct class *c,
 	return scnprintf(buf, PAGE_SIZE, "%u\n", pst->prop[XM_PROP_SPORT_MODE]);
 }
 static CLASS_ATTR_RW(sport_mode);
-#endif
 
-#if defined(CONFIG_REDWOOD_FOR_BUILD)
 static ssize_t cell1_volt_show(struct class *c,
 					struct class_attribute *attr, char *buf)
 {
@@ -3471,8 +3469,6 @@ static struct attribute *xiaomi_battery_class_attrs[] = {
 #if (defined(CONFIG_REDWOOD_FOR_BUILD) || defined(CONFIG_VILI_FOR_BUILD))
 	&class_attr_shipmode_count_reset.attr,
 	&class_attr_sport_mode.attr,
-#endif
-#if defined(CONFIG_REDWOOD_FOR_BUILD)
 	&class_attr_cell1_volt.attr,
 	&class_attr_cell2_volt.attr,
 	&class_attr_fg_vendor.attr,
