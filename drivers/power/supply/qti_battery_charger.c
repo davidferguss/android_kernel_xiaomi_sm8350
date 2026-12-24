@@ -975,9 +975,9 @@ static int battery_psy_set_charge_current(struct battery_chg_dev *bcdev,
 	int rc;
 	//u32 fcc_ua, prev_fcc_ua;
 
-	if(val == bcdev->curr_thermal_level)
-	      return 0;
-	pr_err("set thermal-level: %d num_thermal_levels: %d \n", val, bcdev->num_thermal_levels);
+	if (val != bcdev->curr_thermal_level)
+		pr_info("set thermal-level: %d num_thermal_levels: %d\n", val,
+			bcdev->num_thermal_levels);
 
 	if (!bcdev->num_thermal_levels)
 		return 0;
@@ -992,8 +992,10 @@ static int battery_psy_set_charge_current(struct battery_chg_dev *bcdev,
 
 	rc = write_property_id(bcdev, &bcdev->psy_list[PSY_TYPE_BATTERY],
 				BATT_CHG_CTRL_LIM, val);
-	if (rc < 0)
+	if (rc < 0) {
 		pr_err("Failed to set ccl:%d, rc=%d\n", val, rc);
+		return rc;
+	}
 
 	bcdev->curr_thermal_level = val;
 
@@ -1257,6 +1259,15 @@ static void battery_chg_subsys_up_work(struct work_struct *work)
 		if (rc < 0)
 			pr_err("Failed to set FCC (%u uA), rc=%d\n",
 				bcdev->last_fcc_ua, rc);
+	}
+
+	/* The charger firmware forgets the thermal level when it restarts */
+	if (bcdev->curr_thermal_level > 0) {
+		rc = write_property_id(bcdev, &bcdev->psy_list[PSY_TYPE_BATTERY],
+				BATT_CHG_CTRL_LIM, bcdev->curr_thermal_level);
+		if (rc < 0)
+			pr_err("Failed to restore ccl:%d, rc=%d\n",
+				bcdev->curr_thermal_level, rc);
 	}
 
 	if (bcdev->usb_icl_ua) {
