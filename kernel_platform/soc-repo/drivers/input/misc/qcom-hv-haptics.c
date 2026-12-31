@@ -1313,6 +1313,34 @@ static int haptics_adjust_lra_period(struct haptics_chip *chip, u32 *t_lra_us)
 #define SLEEP_CLK_CAL_DIVIDER			\
 	((chip->wa_flags & SLEEP_CLK_32K_SCALE) ? 600 : 586)
 #define CL_TLRA_ERROR_RANGE_PCT			20
+/*
+ * Xiaomi: the frequency XBL measured at boot is sometimes out of the range of
+ * the motor. All four properties have to be set.
+ */
+static void haptics_check_boot_f0(struct haptics_chip *chip)
+{
+	struct haptics_hw_config *config = &chip->config;
+	struct device_node *node = chip->dev->of_node;
+	u32 f0_min, f0_max, f0_default, f0_cnt, xbl_f0;
+
+	if (of_property_read_u32(node, "qcom,lra-f0-min", &f0_min) ||
+	    of_property_read_u32(node, "qcom,lra-f0-max", &f0_max) ||
+	    of_property_read_u32(node, "qcom,lra-f0-default", &f0_default) ||
+	    of_property_read_u32(node, "qcom,lra-f0-cal-count", &f0_cnt) ||
+	    !f0_default)
+		return;
+
+	xbl_f0 = USEC_PER_SEC / config->cl_t_lra_us;
+	if (xbl_f0 >= f0_min && xbl_f0 <= f0_max)
+		return;
+
+	dev_warn(chip->dev, "xbl f0 abnormal: %u ~ %#x use default: %u ~ %#x f0:%u - %u\n",
+			xbl_f0, config->rc_clk_cal_count, f0_default, f0_cnt,
+			f0_min, f0_max);
+	config->cl_t_lra_us = USEC_PER_SEC / f0_default;
+	config->rc_clk_cal_count = f0_cnt;
+}
+
 static int haptics_get_closeloop_lra_period(
 		struct haptics_chip *chip, bool in_boot)
 {
@@ -1456,6 +1484,8 @@ static int haptics_get_closeloop_lra_period(
 		tmp = div_u64(tmp, last_good_tlra_cl_sts);
 		tmp = div_u64(tmp, 293);
 		config->rc_clk_cal_count = div_u64(tmp, config->t_lra_us);
+		if (in_boot)
+			haptics_check_boot_f0(chip);
 	} else {
 		dev_err(chip->dev, "Can't get close-loop LRA period in rc_clk_cal mode %u\n",
 				rc_clk_cal);
@@ -2247,9 +2277,7 @@ static int haptics_enable_play(struct haptics_chip *chip, bool en)
 	if (chip->hw_type == HAP525_HV && play->pattern_src == PATTERN_MEM)
 		val |= FIELD_PREP(PATX_MEM_SEL_MASK, play->effect->pat_sel);
 
-	if (play->brake && !play->brake->disabled)
-		val |= BRAKE_EN_BIT;
-
+	/* Xiaomi plays without the brake */
 	if (en)
 		val |= PLAY_EN_BIT;
 
@@ -2876,8 +2904,8 @@ static int haptics_load_constant_effect(struct haptics_chip *chip, u8 amplitude)
 	if (rc < 0)
 		goto unlock;
 
-	/* Always enable LRA auto resonance for DIRECT_PLAY */
-	rc = haptics_enable_autores(chip, !chip->config.is_erm);
+	/* Xiaomi drives DIRECT_PLAY in open loop */
+	rc = haptics_enable_autores(chip, false);
 	if (rc < 0)
 		goto unlock;
 
@@ -3025,7 +3053,8 @@ static int haptics_init_custom_effect(struct haptics_chip *chip)
 	chip->custom_effect->pattern = NULL;
 	chip->custom_effect->brake = NULL;
 	chip->custom_effect->id = UINT_MAX;
-	chip->custom_effect->vmax_mv = chip->config.vmax_mv;
+	/* full scale of the custom effects on vili */
+	chip->custom_effect->vmax_mv = 9000;
 	chip->custom_effect->t_lra_us = chip->config.t_lra_us;
 	chip->custom_effect->src = FIFO;
 	chip->custom_effect->auto_res_disable = true;
