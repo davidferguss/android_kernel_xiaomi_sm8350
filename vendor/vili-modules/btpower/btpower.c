@@ -1257,6 +1257,40 @@ static int btpower_aop_set_vreg_param(struct btpower_platform_data *pdata,
 	return ret;
 }
 
+/*
+ * The SM8350 boards have no AOP mailbox for this: as in 5.4, the supply of the
+ * internal power amplifier is switched on in the wake TCS of the chip.
+ */
+static int btpower_enable_ipa_tcs(struct btpower_platform_data *pdata)
+{
+	struct platform_device *pdev = pdata->pdev;
+	struct resource *res;
+	void __iomem *base;
+	u32 offset, addr_val, data_val;
+
+	if (of_property_read_u32(pdev->dev.of_node, "qcom,tcs_offset_ipa", &offset))
+		return -ENODEV;
+
+	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "tcs_cmd");
+	if (!res || offset + 2 * sizeof(u32) > resource_size(res)) {
+		pr_err("%s: no TCS CMD region for iPA\n", __func__);
+		return -EINVAL;
+	}
+
+	/* the Wi-Fi driver maps the same region, so do not claim it */
+	base = ioremap(res->start, resource_size(res));
+	if (!base)
+		return -ENOMEM;
+
+	addr_val = readl_relaxed(base + offset);
+	writel_relaxed(1, base + offset + sizeof(u32));
+	data_val = readl_relaxed(base + offset + sizeof(u32));
+	iounmap(base);
+	pr_info("Configure S3E TCS Addr for iPA: %x with Data: %d\n", addr_val, data_val);
+
+	return 0;
+}
+
 static int btpower_enable_ipa_vreg(struct btpower_platform_data *pdata)
 {
 	int ret = 0;
@@ -1266,6 +1300,13 @@ static int btpower_enable_ipa_vreg(struct btpower_platform_data *pdata)
 		pr_info("%s: IPA Vreg already configured\n", __func__);
 		return 0;
 	}
+
+	ret = btpower_enable_ipa_tcs(pdata);
+	if (ret != -ENODEV) {
+		config_done = !ret;
+		return ret;
+	}
+	ret = 0;
 
 	if (!pdata->vreg_ipa || !pdata->mbox_chan) {
 		pr_info("%s: mbox/iPA vreg not configured\n", __func__);
