@@ -51,6 +51,9 @@
 
 #include <linux/gpio.h>
 #include <linux/of_gpio.h>
+#include <linux/pinctrl/consumer.h>
+#include <linux/vmalloc.h>
+#include <linux/timekeeping.h>
 #include <linux/regulator/consumer.h>
 
 #include <linux/notifier.h>
@@ -81,7 +84,7 @@
 #include <linux/time.h>
 
 #ifdef FTS_XIAOMI_TOUCHFEATURE
-#include "../xiaomi/xiaomi_touch.h"
+#include "../xiaomitouch/xiaomi_touch.h"
 #endif
 #include <linux/hwid.h>
 
@@ -221,7 +224,7 @@ static ssize_t fts_fwupdate_store(struct device *dev,
 				  const char *buf, size_t count)
 {
 	int ret, mode[2];
-	char path[100];
+	char path[101];
 	struct fts_ts_info *info = dev_get_drvdata(dev);
 
 	/* by default(if not specified by the user) set the force = 0 and keep_cx to 1 */
@@ -2576,7 +2579,7 @@ static int fts_read_thp_frame(struct fts_ts_info *info)
 	int crc = 0;
 	int retry = 3;
 	static u64 thp_cnt = 0;
-	struct timespec ts;
+	struct timespec64 ts;
 	struct rtc_time tm;
 
 	force_len = getForceLen();
@@ -2595,9 +2598,9 @@ static int fts_read_thp_frame(struct fts_ts_info *info)
 		}
 		crc = thp_crc32_check((int *)(&info->thp_frame.thp_frame_buf[0x14]), node_data_size / 4 -5);
 		if (crc == ((int *)info->thp_frame.thp_frame_buf)[1]) {
-			getnstimeofday(&ts);
-			info->thp_frame.time_ns = timespec_to_ns(&ts);
-			rtc_time_to_tm(ts.tv_sec, &tm);
+			ktime_get_real_ts64(&ts);
+			info->thp_frame.time_ns = timespec64_to_ns(&ts);
+			rtc_time64_to_tm(ts.tv_sec, &tm);
 			info->thp_frame.frm_cnt = thp_cnt++;
 			/*
 			printk("raw time[%d-%02d-%02d %02d:%02d:%02d.%06lu]\n",
@@ -2624,7 +2627,7 @@ static int fts_read_thp_frame(struct fts_ts_info *info)
 	logError(0, "%s %s row:%d col:%d\n", tag, __func__,  info->thp_frame.thp_frame_buf[0x30], info->thp_frame.thp_frame_buf[0x31]);
 	logError(0, "%s %s frame no:%d\n", tag, __func__,	((short *)info->thp_frame.thp_frame_buf)[14]);
 */
-	return node_data_size + sizeof(long long) + sizeof(struct timeval);
+	return node_data_size + sizeof(long long) + sizeof(struct __kernel_old_timeval);
 }
 
 static const char *fts_get_config(struct fts_ts_info *info);
@@ -3773,6 +3776,7 @@ static void fts_enter_pointer_event_handler(struct fts_ts_info *info,
 			__set_bit(touchId, &info->stylus_id);
 			break;
 		}
+		fallthrough;
 #endif
 	case TOUCH_TYPE_FINGER:
 		/*logError(0, "%s  %s : It is a finger!\n",tag,__func__); */
@@ -3888,6 +3892,7 @@ static void fts_leave_pointer_event_handler(struct fts_ts_info *info,
 			__clear_bit(touchId, &info->stylus_id);
 			break;
 		}
+		fallthrough;
 #endif
 
 	case TOUCH_TYPE_FINGER:
@@ -4811,6 +4816,10 @@ const char *fts_get_limit(struct fts_ts_info *info)
 *	The function perform a fw update of the IC in case of crc error or a new fw version and then understand if the IC need to be re-initialized again.
 *	@return  OK if success or an error code which specify the type of error encountered
 */
+static bool fw_flash;
+module_param(fw_flash, bool, 0444);
+MODULE_PARM_DESC(fw_flash, "write the touch firmware at probe when the file differs");
+
 int fts_fw_update(struct fts_ts_info *info, const char *fw_name, int force)
 {
 
@@ -4828,6 +4837,11 @@ int fts_fw_update(struct fts_ts_info *info, const char *fw_name, int force)
 #else
 	int keep_cx = 0;
 #endif
+
+	if (!fw_flash && !force) {
+		logError(1, "%s firmware left as is\n", tag);
+		return fts_init_sensing(info);
+	}
 
 	logError(1, "%s Fw Auto Update is starting... \n", tag);
 	ret = fts_crc_check();
@@ -7313,7 +7327,7 @@ static int parse_dt(struct device *dev, struct fts_hw_platform_data *bdata)
 	struct fts_config_info *config_info;
 	u32 temp_val;
 
-	bdata->irq_gpio = of_get_named_gpio_flags(np, "fts,irq-gpio", 0, NULL);
+	bdata->irq_gpio = of_get_named_gpio(np, "fts,irq-gpio", 0);
 
 	logError(0, "%s irq_gpio = %d\n", tag, bdata->irq_gpio);
 	retval = of_property_read_string(np, "fts,pwr-reg-name", &name);
@@ -7337,9 +7351,7 @@ static int parse_dt(struct device *dev, struct fts_hw_platform_data *bdata)
 	}
 
 	if (of_property_read_bool(np, "fts,reset-gpio-enable")) {
-		bdata->reset_gpio = of_get_named_gpio_flags(np,
-							    "fts,reset-gpio", 0,
-							    NULL);
+		bdata->reset_gpio = of_get_named_gpio(np, "fts,reset-gpio", 0);
 		logError(0, "%s reset_gpio =%d\n", tag, bdata->reset_gpio);
 	} else {
 		bdata->reset_gpio = GPIO_NOT_DEFINED;
@@ -7688,9 +7700,9 @@ out:
 	return retval;
 }
 
-static const struct file_operations fts_selftest_ops = {
-	.read = fts_selftest_read,
-	.write = fts_selftest_write,
+static const struct proc_ops fts_selftest_ops = {
+	.proc_read = fts_selftest_read,
+	.proc_write = fts_selftest_write,
 };
 
 static ssize_t fts_datadump_read(struct file *file, char __user *buf,
@@ -7746,8 +7758,8 @@ out:
 	return cnt1 + cnt2 + cnt3;
 }
 
-static const struct file_operations fts_datadump_ops = {
-	.read = fts_datadump_read,
+static const struct proc_ops fts_datadump_ops = {
+	.proc_read = fts_datadump_read,
 };
 
 #define TP_INFO_MAX_LENGTH 50
@@ -7772,8 +7784,8 @@ static ssize_t fts_fw_version_read(struct file *file, char __user *buf,
 		return cnt;
 }
 
-static const struct file_operations fts_fw_version_ops = {
-	.read = fts_fw_version_read,
+static const struct proc_ops fts_fw_version_ops = {
+	.proc_read = fts_fw_version_read,
 };
 
 static ssize_t fts_lockdown_info_read(struct file *file, char __user *buf,
@@ -7807,8 +7819,8 @@ out:
 		return cnt;
 }
 
-static const struct file_operations fts_lockdown_info_ops = {
-	.read = fts_lockdown_info_read,
+static const struct proc_ops fts_lockdown_info_ops = {
+	.proc_read = fts_lockdown_info_read,
 };
 
 #ifdef CONFIG_PM
@@ -8588,7 +8600,7 @@ ProbeErrorExit_0:
 static int fts_remove(struct i2c_client *client)
 {
 #else
-static int fts_remove(struct spi_device *client)
+static void fts_remove(struct spi_device *client)
 {
 #endif
 
@@ -8645,8 +8657,6 @@ static int fts_remove(struct spi_device *client)
 #endif
 	/* free all */
 	kfree(info);
-
-	return OK;
 }
 
 /**
