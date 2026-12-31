@@ -24,6 +24,10 @@
 
 #define LDO_VSET_LB_REG			0x40
 
+#define LDO_MODE_CTL1_REG		0x45
+#define MODE_PRIMARY_MASK		GENMASK(2, 0)
+#define LDO_MODE_NPM			7
+
 #define LDO_ENABLE_REG			0x46
 #define ENABLE_BIT			BIT(7)
 
@@ -116,8 +120,10 @@ static int pm8008_regulator_probe(struct platform_device *pdev)
 	struct pm8008_regulator *preg;
 	struct regulator_desc *desc;
 	struct regulator_dev *rdev;
+	struct device_node *np, *child;
 	struct regmap *regmap;
 	unsigned int val;
+	u32 uV;
 	int ret, i;
 
 	regmap = dev_get_regmap(dev->parent, "secondary");
@@ -159,6 +165,19 @@ static int pm8008_regulator_probe(struct platform_device *pdev)
 		desc->ramp_delay = DEFAULT_VOLTAGE_STEPPER_RATE >> val;
 
 		desc->min_dropout_uV = data->min_dropout_uV;
+
+		np = of_get_child_by_name(dev->parent->of_node, "regulators");
+		child = of_get_child_by_name(np, data->name);
+		of_node_put(np);
+		if (!of_property_read_u32(child, "qcom,min-dropout-voltage", &uV))
+			desc->min_dropout_uV = uV;
+		if (!of_property_read_u32(child, "qcom,hpm-min-load", &uV) && !uV) {
+			ret = regmap_update_bits(regmap, preg->base + LDO_MODE_CTL1_REG,
+						 MODE_PRIMARY_MASK, LDO_MODE_NPM);
+			if (ret < 0)
+				dev_warn(dev, "%s: failed to set NPM: %d\n", data->name, ret);
+		}
+		of_node_put(child);
 
 		desc->enable_reg = preg->base + LDO_ENABLE_REG;
 		desc->enable_mask = ENABLE_BIT;
