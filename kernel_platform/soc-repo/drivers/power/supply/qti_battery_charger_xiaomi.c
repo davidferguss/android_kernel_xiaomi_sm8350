@@ -3157,7 +3157,7 @@ static ssize_t adsp_result_show(const struct class *c,
 static CLASS_ATTR_RO(adsp_result);
 #endif
 
-#if defined(CONFIG_REDWOOD_FOR_BUILD)
+#if defined(CONFIG_REDWOOD_FOR_BUILD) || defined(CONFIG_VILI_FOR_BUILD)
 static ssize_t shipmode_count_reset_store(const struct class *c,
 					const struct class_attribute *attr,
 					const char *buf, size_t count)
@@ -3461,7 +3461,7 @@ static struct attribute *xiaomi_battery_class_attrs[] = {
 	&class_attr_server_result.attr,
 	&class_attr_adsp_result.attr,
 #endif
-#if defined(CONFIG_REDWOOD_FOR_BUILD)
+#if defined(CONFIG_REDWOOD_FOR_BUILD) || defined(CONFIG_VILI_FOR_BUILD)
 	&class_attr_shipmode_count_reset.attr,
 	&class_attr_sport_mode.attr,
 	&class_attr_cell1_volt.attr,

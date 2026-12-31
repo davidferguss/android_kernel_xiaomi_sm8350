@@ -437,7 +437,7 @@ enum xm_property_id {
 	XM_PROP_PD_VERIFED,
 	XM_PROP_PDO2,
 	XM_PROP_UVDM_STATE,
-#if !defined(CONFIG_VENUS_FOR_BUILD) && !defined(CONFIG_REDWOOD_FOR_BUILD)
+#if !defined(CONFIG_VENUS_FOR_BUILD) && !defined(CONFIG_REDWOOD_FOR_BUILD) && !defined(CONFIG_VILI_FOR_BUILD)
 	/* use for MI SMART INTERCHG */
 	XM_PROP_VDM_CMD_SINK_SOC,
 #endif
@@ -473,7 +473,7 @@ enum xm_property_id {
 	XM_PROP_FG1_TAMBIENT,
 	XM_PROP_FG1_TREMQ,
 	XM_PROP_FG1_TFULLQ,
-#if !defined(CONFIG_REDWOOD_FOR_BUILD)
+#if !defined(CONFIG_REDWOOD_FOR_BUILD) && !defined(CONFIG_VILI_FOR_BUILD)
 	XM_PROP_FG_UPDATE_TIME,
 #endif
 #if defined(CONFIG_REDWOOD_FOR_BUILD)
@@ -495,12 +495,16 @@ enum xm_property_id {
 	XM_PROP_SERVER_RESULT,
 	XM_PROP_ADSP_RESULT,
 #endif
-#if defined(CONFIG_REDWOOD_FOR_BUILD)
+#if defined(CONFIG_REDWOOD_FOR_BUILD) || defined(CONFIG_VILI_FOR_BUILD)
 	XM_PROP_SHIPMODE_COUNT_RESET,
 	XM_PROP_SPORT_MODE,
 	XM_PROP_CELL1_VOLT,
 	XM_PROP_CELL2_VOLT,
 	XM_PROP_FG_VENDOR_ID,
+#endif
+#if defined(CONFIG_VILI_FOR_BUILD)
+	XM_PROP_FAKE_CYCLE,
+	XM_PROP_LAST_NODE,
 #endif
 #if defined(CONFIG_AI_RSOC_M20)
 	XM_PROP_FG1_RSOC,
@@ -579,6 +583,9 @@ struct battery_chg_dev {
 	const char			*wls_fw_name;
 	int				curr_thermal_level;
 	int				num_thermal_levels;
+	struct mutex			level_lock;
+	int				user_level;
+	int				zone_level;
 	int				shutdown_volt_mv;
 	atomic_t			state;
 	struct work_struct		subsys_up_work;
@@ -607,6 +614,10 @@ struct battery_chg_dev {
 	u8				chg_ctrl_end_thr;
 	bool				chg_ctrl_en;
 	bool				usb_active[NUM_USB_PORTS];
+	/* Last USB state reported to userspace */
+	bool				usb_notify_valid[NUM_USB_PORTS];
+	u32				usb_notify_online[NUM_USB_PORTS];
+	u32				usb_notify_adap_type[NUM_USB_PORTS];
 	/* To track the driver initialization status */
 	bool				initialized;
 	bool				notify_en;

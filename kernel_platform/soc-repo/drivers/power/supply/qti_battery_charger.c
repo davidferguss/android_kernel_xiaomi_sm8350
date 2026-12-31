@@ -689,6 +689,34 @@ static void battery_chg_update_uusb_type(struct battery_chg_dev *bcdev,
 
 static struct power_supply_desc usb_psy_desc[NUM_USB_PORTS];
 
+/*
+ * The charger firmware sends a USB status notification at 2-3 Hz while fast
+ * charging. Each one took a wakeup reference and aborted an ongoing suspend.
+ * Only tell userspace when the online state or the adapter type changed, or
+ * when they can't be read.
+ */
+static void battery_chg_notify_usb(struct battery_chg_dev *bcdev, int port,
+				   struct psy_state *pst, bool valid)
+{
+	if (valid && read_property_id(bcdev, pst, USB_ONLINE) < 0)
+		valid = false;
+
+	if (valid && bcdev->usb_notify_valid[port] &&
+	    bcdev->usb_notify_online[port] == pst->prop[USB_ONLINE] &&
+	    bcdev->usb_notify_adap_type[port] == pst->prop[USB_ADAP_TYPE])
+		return;
+
+	bcdev->usb_notify_valid[port] = valid;
+	bcdev->usb_notify_online[port] = pst->prop[USB_ONLINE];
+	bcdev->usb_notify_adap_type[port] = pst->prop[USB_ADAP_TYPE];
+
+	if (pst->psy) {
+		power_supply_changed(pst->psy);
+		if (!bcdev->reverse_chg_flag)
+			pm_wakeup_dev_event(bcdev->dev, 50, true);
+	}
+}
+
 static void battery_chg_update_usb_type_work(struct work_struct *work)
 {
 	struct battery_chg_dev *bcdev = container_of(work,
@@ -725,12 +753,14 @@ static void battery_chg_update_usb_type_work(struct work_struct *work)
 		rc = read_property_id(bcdev, pst, USB_ADAP_TYPE);
 		if (rc < 0) {
 			pr_err("Failed to read USB_ADAP_TYPE rc=%d\n", rc);
+			battery_chg_notify_usb(bcdev, i, pst, false);
 			continue;
 		}
 
 		if (pst->prop[USB_ADAP_TYPE] == POWER_SUPPLY_USB_TYPE_UNKNOWN) {
 			desc->type = POWER_SUPPLY_TYPE_USB;
 			pr_debug("Unknown USB adapter type\n");
+			battery_chg_notify_usb(bcdev, i, pst, true);
 			continue;
 		}
 
@@ -772,6 +802,8 @@ static void battery_chg_update_usb_type_work(struct work_struct *work)
 			desc->type = POWER_SUPPLY_TYPE_USB;
 			break;
 		}
+
+		battery_chg_notify_usb(bcdev, i, pst, true);
 	}
 
 	if (bcdev->micro_usb)
@@ -861,8 +893,8 @@ static void handle_notification(struct battery_chg_dev *bcdev, void *data,
 			schedule_work(&bcdev->battery_check_work);
 		break;
 	case BC_USB_STATUS_GET(USB_1_PORT_ID):
+		/* usb_type_work tells userspace, if anything changed */
 		bcdev->usb_active[USB_1_PORT_ID] = true;
-		pst = &bcdev->psy_list[PSY_TYPE_USB];
 		schedule_work(&bcdev->usb_type_work);
 		break;
 	case BC_USB_STATUS_GET(USB_2_PORT_ID):
@@ -871,8 +903,8 @@ static void handle_notification(struct battery_chg_dev *bcdev, void *data,
 					notification);
 			break;
 		}
+		/* usb_type_work tells userspace, if anything changed */
 		bcdev->usb_active[USB_2_PORT_ID] = true;
-		pst = &bcdev->psy_list[PSY_TYPE_USB_2];
 		schedule_work(&bcdev->usb_type_work);
 		break;
 	case BC_WLS_STATUS_GET:
@@ -1316,6 +1348,13 @@ static int __battery_psy_set_charge_current(struct battery_chg_dev *bcdev,
 {
 	int rc;
 
+	/*
+	 * Xiaomi's firmware takes a thermal level here and a current in uA
+	 * crashes it, so restrict_chg and restrict_cur can't work.
+	 */
+	if (IS_ENABLED(CONFIG_VILI_FOR_BUILD))
+		return -EOPNOTSUPP;
+
 	if (bcdev->restrict_chg_en) {
 		fcc_ua = min_t(u32, fcc_ua, bcdev->restrict_fcc_ua);
 		fcc_ua = min_t(u32, fcc_ua, bcdev->thermal_fcc_ua);
@@ -1411,6 +1450,12 @@ static int battery_psy_get_prop(struct power_supply *psy,
 			return prop_id;
 		rc = read_property_id(bcdev, pst, prop_id);
 	}
+	/*
+	 * Android takes an error in the capacity as 0% and shuts down. When
+	 * the firmware is late give the last known value, as 5.4 does.
+	 */
+	if (rc == -ETIMEDOUT)
+		rc = 0;
 	if (rc < 0)
 		return rc;
 
@@ -2228,8 +2273,11 @@ static ssize_t restrict_chg_store(const struct class *c,
 	bcdev->restrict_chg_en = val;
 	rc = __battery_psy_set_charge_current(bcdev, bcdev->restrict_chg_en ?
 			bcdev->restrict_fcc_ua : bcdev->thermal_fcc_ua);
-	if (rc < 0)
+	if (rc < 0) {
+		if (rc == -EOPNOTSUPP)
+			bcdev->restrict_chg_en = false;
 		return rc;
+	}
 
 	return count;
 }
@@ -2729,7 +2777,9 @@ static void panel_event_notifier_callback(enum panel_event_notifier_tag tag,
 	switch (notification->notif_type) {
 	case DRM_PANEL_EVENT_BLANK:
 	case DRM_PANEL_EVENT_BLANK_LP:
-		battery_chg_notify_disable(bcdev);
+		/* As in 5.4: plugging in with the screen off needs them */
+		if (!IS_ENABLED(CONFIG_VILI_FOR_BUILD))
+			battery_chg_notify_disable(bcdev);
 		bcdev->blank_state = FB_BLANK;
 		schedule_work(&bcdev->fb_notifier_work);
 		break;
@@ -2793,41 +2843,83 @@ static int battery_chg_register_panel_notifier(struct battery_chg_dev *bcdev)
 	return 0;
 }
 
-static int
-battery_chg_get_max_charge_cntl_limit(struct thermal_cooling_device *tcd,
-					unsigned long *state)
+/*
+ * Two parties limit the charge current: Xiaomi's thermal daemon, through the
+ * "battery" cooling device, and the charger PMIC's thermal zone. With a single
+ * cooling device the zone wrote level 0 on every resume and dropped the limit
+ * of the daemon. Keep both requests and send the stricter one.
+ */
+static int battery_chg_set_level(struct battery_chg_dev *bcdev, int *req,
+				 unsigned long state)
+{
+	int old, rc;
+
+	mutex_lock(&bcdev->level_lock);
+	old = *req;
+	/* The firmware has 16 levels, 0 to 15 */
+	*req = min_t(unsigned long, state, bcdev->num_thermal_levels - 1);
+	rc = battery_psy_set_charge_current(bcdev,
+			max(bcdev->user_level, bcdev->zone_level));
+	if (rc < 0)
+		*req = old;
+	mutex_unlock(&bcdev->level_lock);
+
+	return rc;
+}
+
+static int battery_chg_get_max_level(struct thermal_cooling_device *tcd,
+				     unsigned long *state)
 {
 	struct battery_chg_dev *bcdev = tcd->devdata;
 
 	*state = bcdev->num_thermal_levels;
-
 	return 0;
 }
 
-static int
-battery_chg_get_cur_charge_cntl_limit(struct thermal_cooling_device *tcd,
-					unsigned long *state)
+static int battery_chg_get_user_level(struct thermal_cooling_device *tcd,
+				      unsigned long *state)
 {
 	struct battery_chg_dev *bcdev = tcd->devdata;
 
-	*state = bcdev->curr_thermal_level;
-
+	*state = bcdev->user_level;
 	return 0;
 }
 
-static int
-battery_chg_set_cur_charge_cntl_limit(struct thermal_cooling_device *tcd,
-					unsigned long state)
+static int battery_chg_set_user_level(struct thermal_cooling_device *tcd,
+				      unsigned long state)
 {
 	struct battery_chg_dev *bcdev = tcd->devdata;
 
-	return battery_psy_set_charge_current(bcdev, (int)state);
+	return battery_chg_set_level(bcdev, &bcdev->user_level, state);
+}
+
+static int battery_chg_get_zone_level(struct thermal_cooling_device *tcd,
+				      unsigned long *state)
+{
+	struct battery_chg_dev *bcdev = tcd->devdata;
+
+	*state = bcdev->zone_level;
+	return 0;
+}
+
+static int battery_chg_set_zone_level(struct thermal_cooling_device *tcd,
+				      unsigned long state)
+{
+	struct battery_chg_dev *bcdev = tcd->devdata;
+
+	return battery_chg_set_level(bcdev, &bcdev->zone_level, state);
 }
 
 static const struct thermal_cooling_device_ops battery_tcd_ops = {
-	.get_max_state = battery_chg_get_max_charge_cntl_limit,
-	.get_cur_state = battery_chg_get_cur_charge_cntl_limit,
-	.set_cur_state = battery_chg_set_cur_charge_cntl_limit,
+	.get_max_state = battery_chg_get_max_level,
+	.get_cur_state = battery_chg_get_user_level,
+	.set_cur_state = battery_chg_set_user_level,
+};
+
+static const struct thermal_cooling_device_ops battery_zone_tcd_ops = {
+	.get_max_state = battery_chg_get_max_level,
+	.get_cur_state = battery_chg_get_zone_level,
+	.set_cur_state = battery_chg_set_zone_level,
 };
 
 #ifdef CONFIG_QTI_CHARGER_NFC_VREG
@@ -3006,6 +3098,7 @@ static int battery_chg_probe(struct platform_device *pdev)
 	}
 
 	mutex_init(&bcdev->rw_lock);
+	mutex_init(&bcdev->level_lock);
 	init_rwsem(&bcdev->state_sem);
 	init_completion(&bcdev->ack);
 	init_completion(&bcdev->fw_buf_ack);
@@ -3115,8 +3208,12 @@ static int battery_chg_probe(struct platform_device *pdev)
 	}
 
 	pst = &bcdev->psy_list[PSY_TYPE_BATTERY];
-	tcd = devm_thermal_of_cooling_device_register(dev, dev->of_node,
+	/* "battery" is the name the thermal daemon looks for */
+	tcd = devm_thermal_of_cooling_device_register(dev, NULL,
 			(char *)pst->psy->desc->name, bcdev, &battery_tcd_ops);
+	if (!IS_ERR_OR_NULL(tcd))
+		tcd = devm_thermal_of_cooling_device_register(dev, dev->of_node,
+				"battery-pmic", bcdev, &battery_zone_tcd_ops);
 	if (IS_ERR_OR_NULL(tcd)) {
 		rc = PTR_ERR_OR_ZERO(tcd);
 		dev_err(dev, "Failed to register thermal cooling device rc=%d\n",
