@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0
+obj-m := goodix_tee.o
+goodix_tee-y := gf_spi.o platform.o netlink.o
+ccflags-y += -I$(src)/../compat

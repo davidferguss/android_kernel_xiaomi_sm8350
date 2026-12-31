@@ -42,6 +42,7 @@
 #include <linux/regulator/consumer.h>
 #include <linux/pm_wakeup.h>
 #include <linux/fb.h>
+#include <linux/pinctrl/consumer.h>
 #include <linux/pinctrl/qcom-pinctrl.h>
 #include <drm/drm_bridge.h>
 #ifndef FPC_DRM_INTERFACE_WA
@@ -238,14 +239,14 @@ static int request_vreg_gpio(struct fpc1020_data *fpc1020, bool enable)
 
 release_irq_gpio:
 		if (gpio_is_valid(fpc1020->irq_gpio)) {
-			devm_gpio_free(dev, fpc1020->irq_gpio);
+			gpio_free(fpc1020->irq_gpio);
 			fpc1020->irq_gpio = FPC_GPIO_NO_DEFAULT;
 			dev_info(dev, "fpc irq gpio released successfully!\n");
 		}
 
 release_vreg_gpio:
 		if (gpio_is_valid(fpc1020->vdd1v8_gpio)) {
-			devm_gpio_free(dev, fpc1020->vdd1v8_gpio);
+			gpio_free(fpc1020->vdd1v8_gpio);
 			fpc1020->vdd1v8_gpio = FPC_GPIO_NO_DEFAULT;
 			vreg_conf[0].gpio = FPC_GPIO_NO_DEFAULT;
 			dev_info(dev, "fpc vreg gpio released successfully!\n");
@@ -793,8 +794,7 @@ static ssize_t vendor_update(struct device *dev,
 			     struct device_attribute *attr,
 			     const char *buf, size_t count)
 {
-	int rc;
-	return rc ? rc : count;
+	return count;
 }
 
 static DEVICE_ATTR(vendor, S_IWUSR, NULL, vendor_update);
@@ -920,7 +920,7 @@ static int fpc1020_request_named_gpio(struct fpc1020_data *fpc1020,
 	}
 	*gpio = rc;
 
-	rc = devm_gpio_request(dev, *gpio, label);
+	rc = gpio_request(*gpio, label);
 	if (rc) {
 		dev_err(dev, "failed to request gpio %d\n", *gpio);
 		return FPC_GPIO_REQUEST_FAIL;
@@ -1077,7 +1077,7 @@ exit:
 	return rc;
 }
 
-static int fpc1020_remove(struct platform_device *pdev)
+static void fpc1020_remove(struct platform_device *pdev)
 {
 	struct fpc1020_data *fpc1020 = platform_get_drvdata(pdev);
 
@@ -1095,7 +1095,18 @@ static int fpc1020_remove(struct platform_device *pdev)
 	 */
 	dev_info(&pdev->dev, "%s\n", __func__);
 
-	return 0;
+	/* gpio_request() is no longer device-managed */
+	if (fpc1020->irq_requested) {
+		devm_free_irq(&pdev->dev, gpio_to_irq(fpc1020->irq_gpio), fpc1020);
+		fpc1020->irq_requested = false;
+	}
+	if (fpc1020->gpios_requested) {
+		if (gpio_is_valid(fpc1020->irq_gpio))
+			gpio_free(fpc1020->irq_gpio);
+		if (gpio_is_valid(fpc1020->vdd1v8_gpio))
+			gpio_free(fpc1020->vdd1v8_gpio);
+		fpc1020->gpios_requested = false;
+	}
 }
 
 static struct of_device_id fpc1020_of_match[] = {

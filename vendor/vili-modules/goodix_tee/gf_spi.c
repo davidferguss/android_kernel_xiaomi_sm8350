@@ -931,7 +931,9 @@ static int gf_probe(struct platform_device *pdev)
 	struct gf_dev *gf_dev = &gf;
 	int status = -EINVAL;
 	unsigned long minor;
+#if defined(SUPPORT_NAV_EVENT)
 	int i;
+#endif
 	/* Initialize the driver data */
 	INIT_LIST_HEAD(&gf_dev->device_entry);
 #if defined(USE_SPI_BUS)
@@ -1060,9 +1062,9 @@ error_hw:
 }
 
 #if defined(USE_SPI_BUS)
-static int gf_remove(struct spi_device *spi)
+static void gf_remove(struct spi_device *spi)
 #elif defined(USE_PLATFORM_BUS)
-static int gf_remove(struct platform_device *pdev)
+static void gf_remove(struct platform_device *pdev)
 #endif
 {
 	struct gf_dev *gf_dev = &gf;
@@ -1094,13 +1096,14 @@ static int gf_remove(struct platform_device *pdev)
 	mi_drm_unregister_client(&gf_dev->notifier);
 #endif
 	mutex_unlock(&device_list_lock);
-	return 0;
 }
 
-static struct of_device_id gx_match_table[] = {
+static const struct of_device_id gx_match_table[] = {
 	{ .compatible = GF_SPIDEV_NAME },
 	{},
 };
+
+MODULE_DEVICE_TABLE(of, gx_match_table);
 
 #if defined(USE_SPI_BUS)
 static struct spi_driver gf_driver = {
@@ -1132,7 +1135,7 @@ static int __init gf_init(void)
 	}
 
 	SPIDEV_MAJOR = status;
-	gf_class = class_create(THIS_MODULE, CLASS_NAME);
+	gf_class = class_create(CLASS_NAME);
 
 	if (IS_ERR(gf_class)) {
 		unregister_chrdev(SPIDEV_MAJOR, gf_driver.driver.name);
