@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# The 5.4 lahaina synx framework, whose /dev/synx_device ABI the vendor's
+# libsynx uses, on 6.12.
+ccflags-y += -I$(src)/include -I$(src)/include/uapi -I$(src) -Wno-format
+obj-m += synx.o
+synx-y := synx_main.o synx_util.o synx_debugfs.o
+UBSAN_SANITIZE := n

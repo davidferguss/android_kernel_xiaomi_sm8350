@@ -7,7 +7,7 @@
 #define __SYNX_API_H__
 
 #include <linux/list.h>
-#include <uapi/media/synx.h>
+#include <media/synx.h>
 
 /**
  * SYNX_FLAG_GLOBAL_FENCE   : Creates a global synx object

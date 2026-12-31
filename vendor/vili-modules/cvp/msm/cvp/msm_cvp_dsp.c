@@ -148,11 +148,16 @@ static int cvp_hyp_assign_from_dsp(void)
 static int cvp_dsp_rpmsg_probe(struct rpmsg_device *rpdev)
 {
 	struct cvp_dsp_apps *me = &gfa_cv;
+	const char *label = NULL;
 
-	if (strcmp(rpdev->dev.parent->of_node->name, "cdsp")) {
+	/* 6.12 puts every edge in a glink-edge node under its remoteproc */
+	if (!rpdev->dev.parent || !rpdev->dev.parent->of_node ||
+	    of_property_read_string(rpdev->dev.parent->of_node,
+				    "qcom,glink-label", &label) ||
+	    strcmp(label, "cdsp")) {
 		dprintk(CVP_ERR,
-			"%s: Failed to probe rpmsg device.Node name:%s\n",
-			__func__, rpdev->dev.parent->of_node->name);
+			"%s: Failed to probe rpmsg device. Edge:%s\n",
+			__func__, label ? label : "none");
 		return -EINVAL;
 	}
 
@@ -530,7 +535,7 @@ void cvp_dsp_init_hfi_queue_hdr(struct iris_hfi_device *device)
 			device->dsp_iface_q_table.align_virtual_addr;
 	q_tbl_hdr->qtbl_version = 0;
 	q_tbl_hdr->device_addr = (void *)device;
-	strlcpy(q_tbl_hdr->name, "msm_cvp", sizeof(q_tbl_hdr->name));
+	strscpy(q_tbl_hdr->name, "msm_cvp", sizeof(q_tbl_hdr->name));
 	q_tbl_hdr->qtbl_size = CVP_IFACEQ_TABLE_SIZE;
 	q_tbl_hdr->qtbl_qhdr0_offset =
 				sizeof(struct cvp_hfi_queue_table_header);
@@ -828,7 +833,7 @@ wait_dsp:
 	goto wait_dsp;
 exit:
 	dprintk(CVP_DBG, "dsp thread exit\n");
-	do_exit(rc);
+	return rc;
 }
 
 int cvp_dsp_device_init(void)

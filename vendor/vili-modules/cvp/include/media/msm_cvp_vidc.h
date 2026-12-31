@@ -7,7 +7,7 @@
 
 #ifndef _MSM_CVP_VIDC_H_
 #define _MSM_CVP_VIDC_H_
-#include <uapi/media/msm_cvp_private.h>
+#include <media/msm_cvp_private.h>
 
 /**
  * struct cvp_kmd_usecase_desc - store generic usecase

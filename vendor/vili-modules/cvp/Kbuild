@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# The lahaina msm_cvp from the 5.4 vili kernel, whose /dev/cvp ABI the vendor's
+# libcvp2_1 and CamX's CVP node use, on 6.12.
+CVP := msm/cvp
+ccflags-y += -I$(src)/$(CVP) -I$(src)/include -I$(src)/include/uapi \
+	-include $(src)/$(CVP)/cvp_612.h -Wno-format -Wno-array-bounds
+
+obj-m += msm-cvp.o
+msm-cvp-y := $(CVP)/cvp.o $(CVP)/msm_cvp_ioctl.o $(CVP)/msm_cvp_platform.o \
+	$(CVP)/msm_cvp_common.o $(CVP)/msm_cvp_core.o $(CVP)/msm_cvp.o \
+	$(CVP)/msm_smem.o $(CVP)/msm_cvp_debug.o $(CVP)/msm_cvp_res_parse.o \
+	$(CVP)/cvp_hfi.o $(CVP)/hfi_response_handler.o $(CVP)/hfi_packetization.o \
+	$(CVP)/cvp_core_hfi.o $(CVP)/msm_cvp_clocks.o $(CVP)/msm_cvp_dsp.o \
+	$(CVP)/msm_cvp_buf.o $(CVP)/msm_cvp_synx.o $(CVP)/cvp_fw_load.o
+
+# HFI packets end in one-element arrays filled past their end on purpose:
+# FORTIFY warns on each copy and GKI's UBSAN bounds traps panic
+ccflags-y += -D__NO_FORTIFY
+UBSAN_SANITIZE := n
