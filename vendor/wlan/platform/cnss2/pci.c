@@ -1942,6 +1942,37 @@ out:
 	return ret;
 }
 
+/*
+ * The 5.4 pci-msm did this at the end of msm_pcie_enable(): once the link is
+ * up, wait until the endpoint answers over config space. The current one
+ * doesn't, and the QCA6490 takes some 13 ms after having been powered on.
+ * Reading the BAR before that leaves the CPU without an answer and the SoC
+ * resets.
+ */
+static int cnss_pci_wait_ep(struct cnss_pci_data *pci_priv)
+{
+	ktime_t t0 = ktime_get();
+	u32 id = ~0;
+
+	do {
+		pci_read_config_dword(pci_priv->pci_dev, PCI_VENDOR_ID, &id);
+		if ((id & 0xffff) == pci_priv->pci_dev->vendor)
+			break;
+		usleep_range(1000, 1500);
+	} while (ktime_ms_delta(ktime_get(), t0) < 1000);
+	if ((id & 0xffff) != pci_priv->pci_dev->vendor) {
+		cnss_pr_err("Endpoint doesn't answer: %08x\n", id);
+		return -ENODEV;
+	}
+	cnss_pr_dbg("Endpoint %08x after %lld us\n", id,
+		    ktime_us_delta(ktime_get(), t0));
+
+	/* 5.4 had the D3hot to D0 delay after that, too */
+	msleep(20);
+
+	return 0;
+}
+
 int cnss_resume_pci_link(struct cnss_pci_data *pci_priv)
 {
 	int ret = 0;
@@ -1984,6 +2015,10 @@ int cnss_resume_pci_link(struct cnss_pci_data *pci_priv)
 	}
 
 	pci_priv->pci_link_state = PCI_LINK_UP;
+
+	ret = cnss_pci_wait_ep(pci_priv);
+	if (ret)
+		goto out;
 
 	if (pci_priv->pci_dev->device != QCA6174_DEVICE_ID) {
 		ret = pci_set_power_state(pci_priv->pci_dev, PCI_D0);
