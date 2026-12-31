@@ -137,6 +137,7 @@ struct bcl_desc {
 	u32 vbat_thresh_scaling_factor;
 	bool batt_conf_valid;
 	bool one_byte_reg;
+	bool no_bpm;
 };
 
 static char bcl_int_names[BCL_TYPE_MAX][25] = {
@@ -1335,9 +1336,11 @@ static int bcl_probe(struct platform_device *pdev)
 		bcl_perph->nb.notifier_call = bcl_config_vph_cb;
 	}
 
-	ret = bcl_write_register(bcl_perph, BPM_EN_OFFSET, BIT(7));
-	if (!ret)
-		bcl_perph->enable_bpm = 1;
+	if (!bcl_perph->desc->no_bpm) {
+		ret = bcl_write_register(bcl_perph, BPM_EN_OFFSET, BIT(7));
+		if (!ret)
+			bcl_perph->enable_bpm = 1;
+	}
 
 	dev_set_drvdata(&pdev->dev, bcl_perph);
 
@@ -1521,7 +1524,30 @@ static const struct bcl_desc pmiv010x_data = {
 	.vbat_thresh_scaling_factor = BCL_VBAT_SCALING_UV,
 };
 
+/*
+ * PM8350B/PM8350C: single byte ADC registers and 8-bit scaling, as in the
+ * 5.4 driver. There is no BPM block to program there.
+ */
+static const struct bcl_desc pm8350_data = {
+	.vadc_type = true,
+	.vbat_regs = {
+		[BCLBIG_COMP_VCMP_L0_THR]		= 0x48,
+		[BCLBIG_COMP_VCMP_L1_THR]		= 0x49,
+		[BCLBIG_COMP_VCMP_L2_THR]		= 0x4A,
+	},
+	.vbat_zone_enabled = true,
+	.vcmp_thresh_base = 2250,
+	.vcmp_thresh_max = 3600,
+	.ibat_scaling_factor = BCL_IBAT_SCALING_UA,
+	.ibat_thresh_scaling_factor = BCL_IBAT_SCALING_UA,
+	.vbat_scaling_factor = BCL_VBAT_SCALING_UV,
+	.vbat_thresh_scaling_factor = BCL_VBAT_SCALING_UV,
+	.one_byte_reg = true,
+	.no_bpm = true,
+};
+
 static const struct of_device_id bcl_match[] = {
+	{ .compatible = "qcom,pm8350-bcl-v5", .data = &pm8350_data},
 	{ .compatible = "qcom,bcl-v5", .data = &pmih010x_data},
 	{ .compatible = "qcom,pmh0101-bcl-v5", .data = &pmh0101_data},
 	{ .compatible = "qcom,pmiv010x-bcl-v5", .data = &pmiv010x_data},
