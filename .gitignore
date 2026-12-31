@@ -1,0 +1,21 @@
+# Build tools and output, see vili/README.md
+/out/
+/kernel_platform/.source_date_epoch_dir
+/kernel_platform/MODULE.bazel
+/kernel_platform/MODULE.bazel.lock
+/kernel_platform/WORKSPACE
+/kernel_platform/WORKSPACE.bzlmod
+/kernel_platform/bazel-cache/
+/kernel_platform/bootable/
+/kernel_platform/build/
+/kernel_platform/build_with_bazel.py
+/kernel_platform/common-modules/
+/kernel_platform/device.bazelrc
+/kernel_platform/external/
+/kernel_platform/out/
+/kernel_platform/prebuilts/
+/kernel_platform/system/
+/kernel_platform/test/
+/kernel_platform/tools/
+/kernel_platform/vendor/
+/vendor/qcom/
