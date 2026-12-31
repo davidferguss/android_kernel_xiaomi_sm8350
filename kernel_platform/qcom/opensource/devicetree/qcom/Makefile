@@ -411,8 +411,9 @@ NOAPQ_LAHAINA_BOARDS += \
 
 lahaina-dtb-$(CONFIG_ARCH_LAHAINA) += \
 	$(call add-overlays, $(NOAPQ_LAHAINA_BOARDS),$(LAHAINA_BASE_DTB)) \
-	$(call add-overlays, $(LAHAINA_BOARDS),$(LAHAINA_APQ_BASE_DTB))
-lahaina-overlays-dtb-$(CONFIG_ARCH_LAHAINA) += $(NOAPQ_LAHAINA_BOARDS) $(LAHAINA_BASE_DTB) $(LAHAINA_APQ_BASE_DTB) $(LAHAINA_BOARDS)
+	$(call add-overlays, $(LAHAINA_BOARDS),$(LAHAINA_APQ_BASE_DTB)) \
+	$(call add-overlays, vili-overlay.dtbo,lahaina-v2.1.dtb)
+lahaina-overlays-dtb-$(CONFIG_ARCH_LAHAINA) += vili-overlay.dtbo $(NOAPQ_LAHAINA_BOARDS) $(LAHAINA_BASE_DTB) $(LAHAINA_APQ_BASE_DTB) $(LAHAINA_BOARDS)
 
 dtb-y += $(lahaina-dtb-y) $(lahaina-overlays-dtb-y)
 
