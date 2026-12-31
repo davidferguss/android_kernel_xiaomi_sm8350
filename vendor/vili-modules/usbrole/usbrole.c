@@ -10,6 +10,7 @@
  * kept dwc3-msm's wakeup source active for good, so the phone never
  * suspended.
  */
+#include <linux/ktime.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/power_supply.h>
@@ -19,19 +20,26 @@
 static struct delayed_work work;
 static struct notifier_block psy_nb;
 static struct usb_role_switch *sw;
-static int tries;
+static int tries, offline;
 
-static enum usb_role usbrole_wanted(void)
+/*
+ * The answer comes from the ADSP. While that one is busy (loading the audio
+ * calibration at boot, for one) the read times out: that is not "no cable".
+ * Returns a negative error when the charger did not answer.
+ */
+static int usbrole_wanted(void)
 {
 	struct power_supply *psy = power_supply_get_by_name("usb");
 	union power_supply_propval val;
-	enum usb_role role = USB_ROLE_NONE;
+	int role = USB_ROLE_NONE, ret;
 
 	if (!psy)
 		return USB_ROLE_DEVICE;
 
-	if (!power_supply_get_property(psy, POWER_SUPPLY_PROP_ONLINE, &val) &&
-	    val.intval) {
+	ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_ONLINE, &val);
+	if (ret) {
+		role = ret;
+	} else if (val.intval) {
 		/*
 		 * Only a dedicated wall charger has nobody to talk to; a
 		 * computer's Type-C port may well show up as C or PD.
@@ -49,7 +57,8 @@ static enum usb_role usbrole_wanted(void)
 static void usbrole_work(struct work_struct *w)
 {
 	struct device_node *np;
-	enum usb_role role, wanted;
+	enum usb_role role;
+	int wanted;
 
 	if (!sw) {
 		np = of_find_compatible_node(NULL, NULL, "qcom,dwc-usb3-msm");
@@ -67,6 +76,17 @@ static void usbrole_work(struct work_struct *w)
 
 	role = usb_role_switch_get_role(sw);
 	wanted = usbrole_wanted();
+	if (wanted < 0) {
+		pr_info("usbrole: no answer from the charger (%d), role %d stays\n", wanted, role);
+		schedule_delayed_work(&work, 2 * HZ);
+		return;
+	}
+	/* Only believe an unplug that is still there on a second look */
+	if (wanted == USB_ROLE_NONE && role != USB_ROLE_NONE && !offline++) {
+		schedule_delayed_work(&work, HZ);
+		return;
+	}
+	offline = 0;
 	if (role != wanted) {
 		if (usb_role_switch_set_role(sw, wanted))
 			pr_err("usbrole: setting role %d failed\n", wanted);
@@ -77,6 +97,9 @@ static void usbrole_work(struct work_struct *w)
 	/* UCSI may still drop the role behind our back while a cable is in */
 	if (wanted == USB_ROLE_DEVICE)
 		schedule_delayed_work(&work, 2 * HZ);
+	/* No event follows a wrong first answer: keep looking while booting */
+	else if (ktime_get_seconds() < 90)
+		schedule_delayed_work(&work, 5 * HZ);
 }
 
 static int usbrole_psy_changed(struct notifier_block *nb, unsigned long event,
