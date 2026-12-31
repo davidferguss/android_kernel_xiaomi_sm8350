@@ -2,6 +2,7 @@
  * cs35l41-spi.c -- CS35l41 SPI driver
  *
  * Copyright 2017 Cirrus Logic, Inc.
+ * Copyright (C) 2021 XiaoMi, Inc.
  *
  * Author:	David Rhodes	<david.rhodes@cirrus.com>
  *
@@ -66,6 +67,7 @@ static int cs35l41_spi_probe(struct spi_device *spi)
 		return -ENOMEM;
 
 	mutex_init(&cs35l41->rate_lock);
+	mutex_init(&cs35l41->power_lock);
 
 	spi_set_drvdata(spi, cs35l41);
 	cs35l41->regmap = devm_regmap_init_spi(spi, regmap_config);

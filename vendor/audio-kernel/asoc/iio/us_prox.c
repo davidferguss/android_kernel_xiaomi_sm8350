@@ -1,408 +1,228 @@
+// SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (C) 2018 XiaoMi, Inc.
  *
- * This software is licensed under the terms of the GNU General Public
- * License version 2, as published by the Free Software Foundation, and
- * may be copied, distributed, and modified under those terms.
+ * Ultrasound proximity result exposed as the "distance" IIO device.
  *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
+ * Reworked for 6.12: samples are pushed from the ADSP callback and no trigger
+ * ever fires, so the device uses a plain software buffer. A triggered buffer
+ * cannot be enabled any more without a poll handler. The scan layout and the
+ * values (0 = nothing near, 5 = something near) are the ones used on 5.4.
  */
 
 #include <linux/device.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
+#include <linux/platform_device.h>
 #include <linux/slab.h>
-#include <linux/errno.h>
+#include <linux/string.h>
+#include <linux/timekeeping.h>
 #include <linux/types.h>
-#include <linux/mutex.h>
-#include <linux/interrupt.h>
-#include <linux/irq.h>
-#include <linux/delay.h>
 #include <linux/iio/iio.h>
 #include <linux/iio/sysfs.h>
-#include <linux/iio/trigger.h>
 #include <linux/iio/buffer.h>
-#include <linux/iio/triggered_buffer.h>
-#include <linux/regulator/driver.h>
-#include <linux/regulator/consumer.h>
-#include <linux/of_irq.h>
-#include <../../../arch/mips/include/asm/bootinfo.h>
-#include <linux/of_platform.h>
-#include <linux/platform_device.h>
-#define US_PROX_IIO_NAME		"distance"
+#include <linux/iio/buffer_impl.h>
+#include <dsp/apr_mius.h>
+#include "kefifo_buf.h"
 
-extern void iio_device_unregister(struct iio_dev *indio_dev);
-extern void iio_device_free(struct iio_dev *dev);
-extern int __iio_device_register(struct iio_dev *indio_dev, struct module *this_mod);
-extern struct iio_dev *iio_device_alloc(int sizeof_priv);
-struct iio_buffer *iio_kefifo_allocate(void);
-void iio_kefifo_free(struct iio_buffer *r);
-struct iio_poll_func
-*iio_alloc_pollfunc(irqreturn_t (*h)(int irq, void *p),
-        irqreturn_t (*thread)(int irq, void *p),
-        int type,
-        struct iio_dev *indio_dev,
-        const char *fmt,
-        ...);
-int iio_trigger_buffer_setup(struct iio_dev *indio_dev,
-        irqreturn_t (*h)(int irq, void *p),
-        irqreturn_t (*thread)(int irq, void *p),
-        const struct iio_buffer_setup_ops *setup_ops);
-void iio_trigger_buffer_cleanup(struct iio_dev *indio_dev);
-int iio_triggered_buffer_postenable(struct iio_dev *indio_dev);
-int iio_triggered_buffer_predisable(struct iio_dev *indio_dev);
-void iio_dealloc_pollfunc(struct iio_poll_func *pf);
+#define US_PROX_IIO_NAME	"distance"
+#define US_PROX_FAR		0
+#define US_PROX_NEAR		5
 
+struct us_prox_data {
+	struct platform_device	*pdev;
+	struct iio_dev		*prox_idev;
+	struct iio_buffer	*buffer;
+	int			raw_data;
+};
 
-static const struct iio_buffer_setup_ops iio_trigger_buffer_setup_ops = {
-    .postenable = &iio_triggered_buffer_postenable,
-    .predisable = &iio_triggered_buffer_predisable,
+/* One scan: u16 value, padding, s64 timestamp (16 bytes). */
+struct us_prox_el_data {
+	u16 data1;
+	u16 data2;
+	s64 timestamp __aligned(8);
 };
 
 static struct us_prox_data *g_us_prox;
 
-struct us_prox_data {
-	struct platform_device	*pdev;
-	/* common state */
-	struct mutex		mutex;
-	/* for proximity sensor */
-	struct iio_dev		*prox_idev;
-	bool			prox_enabled;
-	int				raw_data;
-};
-
-struct us_prox_el_data {
-	uint16_t data1;
-	uint16_t data2;
-	int64_t timestamp;
-};
-
-#define US_SENSORS_CHANNELS(device_type, mask, index, mod, \
-					ch2, s, endian, rbits, sbits, addr) \
-{ \
-	.type = device_type, \
-	.modified = mod, \
-	.info_mask_separate = mask, \
-	.scan_index = index, \
-	.channel2 = ch2, \
-	.address = addr, \
-	.scan_type = { \
-		.sign = s, \
-		.realbits = rbits, \
-		.shift = sbits - rbits, \
-		.storagebits = sbits, \
-		.endianness = endian, \
-	}, \
-}
-
 static const struct iio_chan_spec us_proximity_channels[] = {
-	US_SENSORS_CHANNELS(IIO_PROXIMITY,
-		BIT(IIO_CHAN_INFO_RAW) | BIT(IIO_CHAN_INFO_SAMP_FREQ),
-		0, 0, IIO_NO_MOD, 'u', IIO_LE, 16, 16, 0),
-	IIO_CHAN_SOFT_TIMESTAMP(2)
+	{
+		.type = IIO_PROXIMITY,
+		.info_mask_separate = BIT(IIO_CHAN_INFO_RAW),
+		.scan_index = 0,
+		.scan_type = {
+			.sign = 'u',
+			.realbits = 16,
+			.storagebits = 16,
+			.endianness = IIO_LE,
+		},
+	},
+	IIO_CHAN_SOFT_TIMESTAMP(2),
 };
-
-static int us_buffer_postenable(struct iio_dev *indio_dev)
-{
-	int ret = 0;
-	return ret;
-}
-
-static int us_buffer_predisable(struct iio_dev *indio_dev)
-{
-	int ret = 0;
-	return ret;
-}
-
-static const struct iio_buffer_setup_ops us_buffer_setup_ops = {
-	.postenable = us_buffer_postenable,
-	.predisable = us_buffer_predisable,
-};
-
-static const struct iio_trigger_ops us_sensor_trigger_ops = {
-	//.owner = THIS_MODULE,
-};
-
-int us_setup_trigger_sensor(struct iio_dev *indio_dev)
-{
-	struct iio_trigger *trigger;
-	int ret;
-
-	trigger = iio_trigger_alloc("%s-dev%d", indio_dev->name, indio_dev->id);
-	if (!trigger)
-		return -ENOMEM;
-
-	trigger->dev.parent = indio_dev->dev.parent;
-	trigger->ops = &us_sensor_trigger_ops;
-	ret = iio_trigger_register(trigger);
-	if (ret < 0)
-		goto exit_free_trigger;
-
-	indio_dev->trig = trigger;
-
-	return 0;
-
-exit_free_trigger:
-	iio_trigger_free(trigger);
-	return ret;
-}
 
 int us_afe_callback(int data)
 {
-	int ret;
+	struct us_prox_data *us_prox = smp_load_acquire(&g_us_prox);
 	struct us_prox_el_data el_data;
-	struct timespec ts;
-	getnstimeofday(&ts);
-	el_data.timestamp = timespec_to_ns(&ts);
+	int ret;
+
+	BUILD_BUG_ON(sizeof(el_data) != 16);
+
 	pr_info("%s: data = %d\n", __func__, data);
+	if (!us_prox)
+		return 0;
 
-	if (!data)
-		el_data.data1 = 0;
-	else
-		el_data.data1 = 5;
+	memset(&el_data, 0, sizeof(el_data));
+	el_data.data1 = data ? US_PROX_NEAR : US_PROX_FAR;
+	el_data.timestamp = ktime_get_real_ns();
+	WRITE_ONCE(us_prox->raw_data, el_data.data1);
 
-	if (g_us_prox) {
-		ret = iio_push_to_buffers(g_us_prox->prox_idev, (unsigned char *)&el_data);
-		if (ret < 0)
-			pr_err("%s: failed to push us prox data to buffer, err=%d\n", __func__, ret);
-	}
+	ret = iio_push_to_buffers(us_prox->prox_idev, &el_data);
+	if (ret < 0)
+		pr_err("%s: failed to push us prox data to buffer, err=%d\n",
+			__func__, ret);
 
 	return 0;
 }
-
 EXPORT_SYMBOL(us_afe_callback);
 
-static ssize_t us_show_dump_output(struct device *dev,
+static ssize_t dump_output_show(struct device *dev,
 				struct device_attribute *attr, char *buf)
 {
-	struct us_prox_data *data;
-	unsigned long value;
+	struct us_prox_data **priv = iio_priv(dev_to_iio_dev(dev));
 
-	data = *((struct us_prox_data **)iio_priv(dev_get_drvdata(dev)));
-
-	mutex_lock(&data->mutex);
-	value = data->raw_data;
-	mutex_unlock(&data->mutex);
-
-	return scnprintf(buf, PAGE_SIZE, "%lu\n", value);
+	return sysfs_emit(buf, "%d\n", READ_ONCE((*priv)->raw_data));
 }
-
-static ssize_t us_store_dump_output(struct device *dev,
-		struct device_attribute *attr, const char *buf, size_t size)
-{
-	return 0;
-}
-
-static DEVICE_ATTR(dump_output, S_IWUSR | S_IRUGO,
-		us_show_dump_output, us_store_dump_output);
-
+static DEVICE_ATTR_RO(dump_output);
 
 static struct attribute *us_prox_attributes[] = {
 	&dev_attr_dump_output.attr,
 	NULL,
 };
 
-static struct attribute_group us_prox_attribute_group = {
+static const struct attribute_group us_prox_attribute_group = {
 	.attrs = us_prox_attributes,
 };
 
+static int us_proximity_read_raw(struct iio_dev *indio_dev,
+				 struct iio_chan_spec const *chan,
+				 int *val, int *val2, long mask)
+{
+	struct us_prox_data **priv = iio_priv(indio_dev);
+
+	if (mask != IIO_CHAN_INFO_RAW)
+		return -EINVAL;
+
+	*val = READ_ONCE((*priv)->raw_data);
+	return IIO_VAL_INT;
+}
+
 static const struct iio_info us_proximity_info = {
-	//.driver_module = THIS_MODULE,
+	.read_raw = us_proximity_read_raw,
 	.attrs = &us_prox_attribute_group,
 };
 
-int iio_trigger_buffer_setup(struct iio_dev *indio_dev,
-        irqreturn_t (*h)(int irq, void *p),
-        irqreturn_t (*thread)(int irq, void *p),
-        const struct iio_buffer_setup_ops *setup_ops)
-{
-    struct iio_buffer *buffer;
-    int ret;
-
-    buffer = iio_kefifo_allocate();
-    if (!buffer) {
-        ret = -ENOMEM;
-        goto error_ret;
-    }
-
-    iio_device_attach_buffer(indio_dev, buffer);
-
-    indio_dev->pollfunc = iio_alloc_pollfunc(h,
-            thread,
-            IRQF_ONESHOT,
-            indio_dev,
-            "%s_consumer%d",
-            indio_dev->name,
-            indio_dev->id);
-    if (indio_dev->pollfunc == NULL) {
-        ret = -ENOMEM;
-        goto error_kfifo_free;
-    }
-
-    /* Ring buffer functions - here trigger setup related */
-    if (setup_ops)
-        indio_dev->setup_ops = setup_ops;
-    else
-        indio_dev->setup_ops = &iio_trigger_buffer_setup_ops;
-
-    /* Flag that polled ring buffering is possible */
-    indio_dev->modes |= INDIO_BUFFER_TRIGGERED;
-
-    return 0;
-
-error_kfifo_free:
-    iio_kefifo_free(indio_dev->buffer);
-error_ret:
-    return ret;
-}
-
-
-static int us_proximity_iio_setup(struct us_prox_data *data)
-{
-	struct iio_dev *idev;
-	struct us_prox_data **priv_data;
-	int ret = 0;
-
-	idev = iio_device_alloc(sizeof(*priv_data));
-	if (!idev) {
-		pr_err("us prox IIO memory alloc fail\n");
-		return -ENOMEM;
-	}
-
-	data->prox_idev = idev;
-
-	idev->channels = us_proximity_channels;
-	idev->num_channels = ARRAY_SIZE(us_proximity_channels);
-	idev->dev.parent = &(data->pdev->dev);
-	idev->info = &us_proximity_info;
-	idev->name = US_PROX_IIO_NAME;
-	idev->modes = INDIO_DIRECT_MODE;
-
-	priv_data = iio_priv(idev);
-	*priv_data = data;
-	ret = iio_trigger_buffer_setup(idev, NULL, NULL,
-					&us_buffer_setup_ops);
-	if (ret < 0)
-		goto free_iio_p;
-
-	ret = us_setup_trigger_sensor(idev);
-	if (ret < 0)
-		goto free_buffer_p;
-
-	ret = iio_device_register(idev);
-	if (ret) {
-		pr_err("Proximity IIO register fail\n");
-		goto free_trigger_p;
-	}
-	return ret;
-
-free_trigger_p:
-	iio_trigger_unregister(idev->trig);
-	iio_trigger_free(idev->trig);
-free_buffer_p:
-	iio_trigger_buffer_cleanup(idev);
-free_iio_p:
-	data->prox_idev = NULL;
-	iio_device_free(idev);
-	return ret;
-}
-
-
-void iio_trigger_buffer_cleanup(struct iio_dev *indio_dev)
-{
-    iio_dealloc_pollfunc(indio_dev->pollfunc);
-    iio_kefifo_free(indio_dev->buffer);
-}
-
-static int us_proximity_teardown(struct us_prox_data *data)
-{
-	iio_device_unregister(data->prox_idev);
-	iio_trigger_unregister(data->prox_idev->trig);
-	iio_trigger_free(data->prox_idev->trig);
-	iio_trigger_buffer_cleanup(data->prox_idev);
-	iio_device_free(data->prox_idev);
-
-	return 0;
-}
-
 static int us_prox_probe(struct platform_device *pdev)
 {
-	int ret = 0;
-	struct us_prox_data *us_prox;
-
-	pr_info("%s: start\n", __func__);
+	struct us_prox_data *us_prox, **priv;
+	struct iio_dev *idev;
+	int ret;
 
 	us_prox = kzalloc(sizeof(*us_prox), GFP_KERNEL);
 	if (!us_prox)
 		return -ENOMEM;
 
-	us_prox->pdev = pdev;
-	dev_set_drvdata(&pdev->dev, us_prox);
-
-	g_us_prox = us_prox;
-
-	mutex_init(&us_prox->mutex);
-	ret = us_proximity_iio_setup(us_prox);
-	if (ret < 0) {
-		pr_err("%s: iio setup failed ret = %d\n", __func__, ret);
-		return ret;
+	idev = iio_device_alloc(&pdev->dev, sizeof(*priv));
+	if (!idev) {
+		ret = -ENOMEM;
+		goto free_data;
 	}
 
-	pr_info("%s: end\n", __func__);
+	us_prox->pdev = pdev;
+	us_prox->prox_idev = idev;
+	priv = iio_priv(idev);
+	*priv = us_prox;
+
+	idev->name = US_PROX_IIO_NAME;
+	idev->channels = us_proximity_channels;
+	idev->num_channels = ARRAY_SIZE(us_proximity_channels);
+	idev->info = &us_proximity_info;
+	idev->modes = INDIO_DIRECT_MODE | INDIO_BUFFER_SOFTWARE;
+
+	us_prox->buffer = iio_kefifo_allocate();
+	if (!us_prox->buffer) {
+		ret = -ENOMEM;
+		goto free_idev;
+	}
+
+	ret = iio_device_attach_buffer(idev, us_prox->buffer);
+	if (ret)
+		goto free_buffer;
+
+	ret = iio_device_register(idev);
+	if (ret) {
+		dev_err(&pdev->dev, "Proximity IIO register fail %d\n", ret);
+		goto free_buffer;
+	}
+
+	platform_set_drvdata(pdev, us_prox);
+	smp_store_release(&g_us_prox, us_prox);
+
+	return 0;
+
+free_buffer:
+	iio_kefifo_free(us_prox->buffer);
+free_idev:
+	iio_device_free(idev);
+free_data:
+	kfree(us_prox);
 	return ret;
 }
 
-static int us_prox_remove(struct platform_device *pdev)
+static void us_prox_remove(struct platform_device *pdev)
 {
-	struct us_prox_data *us_prox;
+	struct us_prox_data *us_prox = platform_get_drvdata(pdev);
 
-	us_prox = dev_get_drvdata(&pdev->dev);
-
-	dev_set_drvdata(&pdev->dev, NULL);
-
-	if (us_prox) {
-		us_proximity_teardown(us_prox);
-		kfree(us_prox);
-	}
-
-	return 0;
+	WRITE_ONCE(g_us_prox, NULL);
+	iio_device_unregister(us_prox->prox_idev);
+	iio_kefifo_free(us_prox->buffer);
+	iio_device_free(us_prox->prox_idev);
+	kfree(us_prox);
 }
-
-static const struct of_device_id dt_match[] = {
-	{ .compatible = "us_prox" },
-	{}
-};
 
 static struct platform_driver us_prox_driver = {
 	.probe		= us_prox_probe,
 	.remove		= us_prox_remove,
 	.driver		= {
-		.name		= "us_prox",
-		.of_match_table	= dt_match,
+		.name	= "us_prox",
 	},
 };
 
-static struct platform_device us_prox_dev = {
-	.name = "us_prox",
-	.dev = {
-		.platform_data = NULL,
-	},
-};
+static struct platform_device *us_prox_dev;
 
 static int __init us_prox_init(void)
 {
-	platform_device_register(&us_prox_dev);
-	return platform_driver_register(&us_prox_driver);
+	int ret;
+
+	ret = platform_driver_register(&us_prox_driver);
+	if (ret)
+		return ret;
+
+	/* id 0: the sepolicy of the ROM labels /sys/devices/platform/us_prox.0 */
+	us_prox_dev = platform_device_register_simple("us_prox", 0, NULL, 0);
+	if (IS_ERR(us_prox_dev)) {
+		platform_driver_unregister(&us_prox_driver);
+		return PTR_ERR(us_prox_dev);
+	}
+
+	return 0;
 }
 module_init(us_prox_init);
 
 static void __exit us_prox_exit(void)
 {
+	platform_device_unregister(us_prox_dev);
 	platform_driver_unregister(&us_prox_driver);
-	platform_device_unregister(&us_prox_dev);
 }
 module_exit(us_prox_exit);
 

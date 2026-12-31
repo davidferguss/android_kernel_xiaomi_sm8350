@@ -186,5 +186,7 @@ struct crus_control_t {
 int crus_afe_callback(void* payload, int size);
 void msm_crus_pb_add_controls(struct snd_soc_component *component);
 
+void msm_crus_pb_set_copp_idx(int port_id, int copp_idx);
+
 #endif /* _MSM_CIRRUS_PLAYBACK_H */
 

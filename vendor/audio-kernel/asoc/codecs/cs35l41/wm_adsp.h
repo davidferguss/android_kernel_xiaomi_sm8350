@@ -2,6 +2,7 @@
  * wm_adsp.h  --  Wolfson ADSP support
  *
  * Copyright 2012 Wolfson Microelectronics plc
+ * Copyright (C) 2021 XiaoMi, Inc.
  *
  * Author: Mark Brown <broonie@opensource.wolfsonmicro.com>
  *
@@ -235,5 +236,8 @@ int wm_adsp_write_ctl(struct wm_adsp *dsp, const char *name, const void *buf,
 		      size_t len);
 int wm_adsp_read_ctl(struct wm_adsp *dsp, const char *name, void *buf,
 		     size_t len);
+
+/* Exported DSP clock control used by codec integrations. */
+void wm_adsp2_set_dspclk(struct wm_adsp *dsp, unsigned int freq);
 
 #endif

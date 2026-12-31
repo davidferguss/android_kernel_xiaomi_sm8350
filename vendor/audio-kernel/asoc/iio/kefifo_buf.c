@@ -12,6 +12,7 @@
 #include <linux/iio/buffer_impl.h>
 #include <linux/sched.h>
 #include <linux/poll.h>
+#include "kefifo_buf.h"
 
 struct iio_kefifo {
 	struct iio_buffer buffer;
@@ -141,7 +142,7 @@ static void iio_kefifo_buffer_release(struct iio_buffer *buffer)
 
 static const struct iio_buffer_access_funcs kefifo_access_funcs = {
 	.store_to = &iio_store_to_kefifo,
-	.read_first_n = &iio_read_first_n_kefifo,
+	.read = &iio_read_first_n_kefifo,
 	.data_available = iio_kefifo_buf_data_available,
 	.request_update = &iio_request_update_kefifo,
 	.set_bytes_per_datum = &iio_set_bytes_per_datum_kefifo,
@@ -172,7 +173,3 @@ void iio_kefifo_free(struct iio_buffer *r)
 {
 	iio_buffer_put(r);
 }
-
-
-
-MODULE_LICENSE("GPL");

@@ -45,6 +45,8 @@
 #include <linux/poll.h>
 #include <linux/kobject.h>
 
+#include <sound/soc.h>
+#include <sound/control.h>
 #include "../asoc/msm-pcm-routing-v2.h"
 #include <dsp/q6audio-v2.h>
 #include <dsp/q6afe-v2.h>
@@ -52,6 +54,7 @@
 #include <dsp/q6common.h>
 #include <dsp/apr_audio-v2.h>
 #include <dsp/msm-cirrus-playback.h>
+#include "q6_init.h"
 
 #undef CONFIG_OF
 
@@ -652,7 +655,7 @@ extern int crus_afe_callback(void* payload, int size)
 
 
 
-int msm_routing_cirrus_fbport_put(struct snd_kcontrol *kcontrol,
+static int msm_routing_cirrus_fbport_put(struct snd_kcontrol *kcontrol,
 					struct snd_ctl_elem_value *ucontrol)
 {
 	this_ctrl.fb_port_index = ucontrol->value.integer.value[0];
@@ -684,7 +687,7 @@ int msm_routing_cirrus_fbport_put(struct snd_kcontrol *kcontrol,
 	return 0;
 }
 
-int msm_routing_cirrus_fbport_get(struct snd_kcontrol *kcontrol,
+static int msm_routing_cirrus_fbport_get(struct snd_kcontrol *kcontrol,
 					struct snd_ctl_elem_value *ucontrol)
 {
 	pr_debug("%s: this_ctrl.fb_port = %d", __func__, this_ctrl.fb_port);

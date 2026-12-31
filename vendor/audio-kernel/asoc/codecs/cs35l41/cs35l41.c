@@ -2,6 +2,7 @@
  * cs35l41.c -- CS35l41 ALSA SoC audio driver
  *
  * Copyright 2018 Cirrus Logic, Inc.
+ * Copyright (C) 2021 XiaoMi, Inc.
  *
  * Author:	David Rhodes	<david.rhodes@cirrus.com>
  *		Brian Austin	<brian.austin@cirrus.com>
@@ -164,6 +165,7 @@ static int cs35l41_dsp_power_ev(struct snd_soc_dapm_widget *w,
 			wm_halo_early_event(w, kcontrol, event);
 			wm_halo_event(w, kcontrol, event);
 		}
+		fallthrough;
 	default:
 		return 0;
 	}
@@ -183,6 +185,7 @@ static int cs35l41_dsp_load_ev(struct snd_soc_dapm_widget *w,
 			wm_halo_event(w, kcontrol, event);
 			cs35l41->halo_booted = true;
 		}
+		fallthrough;
 	default:
 		return 0;
 	}
@@ -439,7 +442,8 @@ static int cs35l41_fast_switch_file_put(struct snd_kcontrol *kcontrol,
 	struct cs35l41_private *cs35l41 = snd_soc_component_get_drvdata(component);
 	struct soc_enum		*soc_enum;
 	unsigned int		i = ucontrol->value.enumerated.item[0];
-	int			ret = 0;
+	unsigned int		old_idx = cs35l41->fast_switch_file_idx;
+	int			ret;
 
 	soc_enum = (struct soc_enum *)kcontrol->private_value;
 
@@ -456,6 +460,10 @@ static int cs35l41_fast_switch_file_put(struct snd_kcontrol *kcontrol,
 	if ((i != cs35l41->fast_switch_file_idx) && cs35l41->fast_switch_en) {
 		cs35l41->fast_switch_file_idx = i;
 		ret = cs35l41_do_fast_switch(cs35l41);
+		if (ret < 0) {
+			cs35l41->fast_switch_file_idx = old_idx;
+			return ret;
+		}
 	} else {
 		dev_info(cs35l41->dev, "do not need switch to delta (%u),origin delta %d, fast_switch_en %d\n",
 			i, cs35l41->fast_switch_file_idx, cs35l41->fast_switch_en);
@@ -1018,6 +1026,17 @@ static const struct reg_sequence cs35l41_dsp_recovery_patch[] = {
 	{0x0280025c, 0x00000000},
 };
 
+/* Keep the first register error while still reporting later cleanup errors. */
+static int cs35l41_pdn_save_error(struct cs35l41_private *cs35l41,
+				int first, int err, const char *operation)
+{
+	if (!err)
+		return first;
+
+	dev_err(cs35l41->dev, "Power-down %s failed: %d\n", operation, err);
+	return first ? first : err;
+}
+
 static int cs35l41_main_amp_event(struct snd_soc_dapm_widget *w,
 		struct snd_kcontrol *kcontrol, int event)
 {
@@ -1026,9 +1045,11 @@ static int cs35l41_main_amp_event(struct snd_soc_dapm_widget *w,
 	enum cs35l41_cspl_mboxcmd mboxcmd = CSPL_MBOX_CMD_NONE;
 	int ret = 0;
 	enum cs35l41_cspl_mboxstate fw_status = CSPL_MBOX_STS_RUNNING;
-	int i;
-	bool pdn;
-	unsigned int val;
+	int i, err, pdn_ret = 0;
+	bool pdn, was_on = false;
+	unsigned int val, pwr_ctrl1;
+
+	mutex_lock(&cs35l41->power_lock);
 	pr_debug("++++>CSPL: %s, event = %d, DC counter = %d.\n", __func__, event, cs35l41->dc_current_cnt);
 	dev_warn(cs35l41->dev, "%s: event = %d\n", __func__, event);
 	switch (event) {
@@ -1077,8 +1098,10 @@ static int cs35l41_main_amp_event(struct snd_soc_dapm_widget *w,
 		break;
 	case SND_SOC_DAPM_POST_PMD:
 		if (cs35l41->dsp.running) {
-			regmap_write(cs35l41->regmap, CS35L41_IRQ1_MASK2,
-				     0xFFFFFFFF);
+			err = regmap_write(cs35l41->regmap, CS35L41_IRQ1_MASK2,
+					   0xFFFFFFFF);
+			pdn_ret = cs35l41_pdn_save_error(cs35l41, pdn_ret, err,
+						       "IRQ mask");
 			//Unmute PA if DC are less than 3 times, or keep muted state
 			//if (cs35l41->dc_current_cnt <
 			//    CS35L41_DC_CURRENT_THRESHOLD)
@@ -1097,39 +1120,74 @@ static int cs35l41_main_amp_event(struct snd_soc_dapm_widget *w,
 			}
 			ret = cs35l41_set_csplmboxcmd(cs35l41, mboxcmd);
 		}
-		regmap_update_bits(cs35l41->regmap,
-				CS35L41_PLL_CLK_CTRL,
-				CS35L41_PLL_FORCE_EN_MASK, 0);
+		err = regmap_update_bits(cs35l41->regmap,
+					 CS35L41_PLL_CLK_CTRL,
+					 CS35L41_PLL_FORCE_EN_MASK, 0);
+		pdn_ret = cs35l41_pdn_save_error(cs35l41, pdn_ret, err,
+					       "PLL clear");
 
-		regmap_update_bits(cs35l41->regmap, CS35L41_PWR_CTRL1,
-				CS35L41_GLOBAL_EN_MASK, 0);
+		/* PWR_CTRL1 is cached; use hardware state to identify an edge. */
+		err = regmap_read_bypassed(cs35l41->regmap,
+					   CS35L41_PWR_CTRL1, &pwr_ctrl1);
+		pdn_ret = cs35l41_pdn_save_error(cs35l41, pdn_ret, err,
+					       "power-state read");
+		if (!err)
+			was_on = pwr_ctrl1 & CS35L41_GLOBAL_EN_MASK;
 
-		pdn = false;
-		for (i = 0; i < 100; i++) {
-			regmap_read(cs35l41->regmap, CS35L41_IRQ1_STATUS1,
-				    &val);
-			if (val & CS35L41_PDN_DONE_MASK) {
-				pdn = true;
-				break;
+		/* Force the masked clear if hardware is on but the cache is off. */
+		if (was_on)
+			err = regmap_write_bits(cs35l41->regmap,
+					CS35L41_PWR_CTRL1, CS35L41_GLOBAL_EN_MASK, 0);
+		else
+			err = regmap_update_bits(cs35l41->regmap,
+					CS35L41_PWR_CTRL1, CS35L41_GLOBAL_EN_MASK, 0);
+		pdn_ret = cs35l41_pdn_save_error(cs35l41, pdn_ret, err,
+					       "GLOBAL_EN clear");
+
+		/* No new PDN_DONE is expected when hardware was already off. */
+		if (was_on && !err) {
+			pdn = false;
+			for (i = 0; i < 100; i++) {
+				err = regmap_read(cs35l41->regmap,
+						  CS35L41_IRQ1_STATUS1, &val);
+				if (err) {
+					pdn_ret = cs35l41_pdn_save_error(cs35l41,
+							pdn_ret, err, "status read");
+					break;
+				}
+				if (val & CS35L41_PDN_DONE_MASK) {
+					pdn = true;
+					break;
+				}
+				usleep_range(1000, 1010);
 			}
-			usleep_range(1000, 1010);
+			if (!pdn && !err) {
+				dev_warn(cs35l41->dev, "PDN failed\n");
+				if (!pdn_ret)
+					pdn_ret = -ETIMEDOUT;
+			}
 		}
 
-		if (!pdn)
-			dev_warn(cs35l41->dev, "PDN failed\n");
+		err = regmap_write(cs35l41->regmap, CS35L41_IRQ1_STATUS1,
+				   CS35L41_PDN_DONE_MASK);
+		pdn_ret = cs35l41_pdn_save_error(cs35l41, pdn_ret, err,
+					       "status acknowledge");
 
-		regmap_write(cs35l41->regmap, CS35L41_IRQ1_STATUS1,
-			     CS35L41_PDN_DONE_MASK);
-
-		regmap_multi_reg_write_bypassed(cs35l41->regmap,
+		err = regmap_multi_reg_write_bypassed(cs35l41->regmap,
 					cs35l41_pdn_patch,
 					ARRAY_SIZE(cs35l41_pdn_patch));
+		pdn_ret = cs35l41_pdn_save_error(cs35l41, pdn_ret, err,
+					       "power-down patch");
 		cs35l41->extclk_freq = 0;
+		/* Preserve an earlier mailbox failure over power-down errors. */
+		if (!ret)
+			ret = pdn_ret;
 		break;
 	default:
 		dev_err(cs35l41->dev, "Invalid event = 0x%x\n", event);
 		ret = -EINVAL;
 	}
+	mutex_unlock(&cs35l41->power_lock);
 	pr_debug("----CSPL: %s.\n", __func__);
 	return ret;
 }
@@ -1285,10 +1343,10 @@ static int cs35l41_set_dai_fmt(struct snd_soc_dai *codec_dai, unsigned int fmt)
 	dev_info(cs35l41->dev,"%s, fmt = %d.\n", __func__, fmt);
 
 	switch (fmt & SND_SOC_DAIFMT_MASTER_MASK) {
-	case SND_SOC_DAIFMT_CBM_CFM:
+	case SND_SOC_DAIFMT_CBP_CFP:
 		slave_mode = 1;
 		break;
-	case SND_SOC_DAIFMT_CBS_CFS:
+	case SND_SOC_DAIFMT_CBC_CFC:
 		slave_mode = 0;
 		break;
 	default:
@@ -1380,7 +1438,7 @@ static int cs35l41_is_speaker_in_handset(struct snd_pcm_substream *substream,
 		struct snd_soc_dai *dai)
 {
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	struct snd_soc_dai *rcv_dai = NULL;//rtd->codec_dais[1];
+	struct snd_soc_dai *rcv_dai = NULL;//snd_soc_rtd_to_codec(rtd, 1);
 	struct cs35l41_private *cs35l41 = NULL;
 	const char *fw_name = "spk_voice_delta.txt";
 	const char *SPK_DAI_NAME = "cs35l41.1-0041";
@@ -1427,9 +1485,9 @@ static int cs35l41_is_speaker_in_handset(struct snd_pcm_substream *substream,
 	if (strcmp(dai->name, SPK_DAI_NAME))
 		return 0;
 
-	for (i = 0; i < rtd->num_codecs; i++) {
-		if (!strcmp(RCV_DAI_NAME, rtd->codec_dais[i]->name))
-			rcv_dai = rtd->codec_dais[i];
+	for (i = 0; i < rtd->dai_link->num_codecs; i++) {
+		if (!strcmp(RCV_DAI_NAME, snd_soc_rtd_to_codec(rtd, i)->name))
+			rcv_dai = snd_soc_rtd_to_codec(rtd, i);
 	}
 
 	/* Check the tuning on RCV amp */
@@ -1558,7 +1616,12 @@ void cs35l41_ssr_recovery(struct device *dev, void *data)
 	unsigned int global_en = 0;
 	int i;
 
+	mutex_lock(&cs35l41->power_lock);
 	ret = regmap_read(cs35l41->regmap, CS35L41_PWR_CTRL1, &global_en);
+	if (ret) {
+		dev_err(cs35l41->dev, "Failed to read power control: %d\n", ret);
+		goto out_unlock;
+	}
 	if ((global_en & CS35L41_GLOBAL_EN_MASK) == 0) {
 		dev_err(cs35l41->dev, "CS35L41 in standby mode, no need reset\n");
 	}
@@ -1570,6 +1633,8 @@ void cs35l41_ssr_recovery(struct device *dev, void *data)
 	if (cs35l41->dsp.running) {
 		cs35l41->cspl_cmd = (unsigned int)CSPL_MBOX_CMD_PAUSE;
 		ret = cs35l41_set_csplmboxcmd(cs35l41, mboxcmd);
+		if (ret)
+			dev_err(cs35l41->dev, "Failed to pause DSP: %d\n", ret);
 	}
 	//global_en = 0 and power down pa
 	regmap_update_bits(cs35l41->regmap, CS35L41_PWR_CTRL1,
@@ -1577,8 +1642,12 @@ void cs35l41_ssr_recovery(struct device *dev, void *data)
 
 	pdn = false;
 	for (i = 0; i < 100; i++) {
-		regmap_read(cs35l41->regmap, CS35L41_IRQ1_STATUS1,
-				&val);
+		ret = regmap_read(cs35l41->regmap, CS35L41_IRQ1_STATUS1,
+				   &val);
+		if (ret) {
+			dev_err(cs35l41->dev, "Failed to read PDN status: %d\n", ret);
+			break;
+		}
 		if (val & CS35L41_PDN_DONE_MASK) {
 			pdn = true;
 			break;
@@ -1631,10 +1700,14 @@ void cs35l41_ssr_recovery(struct device *dev, void *data)
 			break;
 		}
 		ret = cs35l41_set_csplmboxcmd(cs35l41, mboxcmd);
+		if (ret)
+			dev_err(cs35l41->dev, "Failed to resume DSP: %d\n", ret);
 	}
 	//perform digital unmute
 	regmap_update_bits(cs35l41->regmap,0x6000,
 			0x7ff << 3, 0x0 << 3 | 0x4 );
+out_unlock:
+	mutex_unlock(&cs35l41->power_lock);
 }
 
 #endif
@@ -1650,9 +1723,9 @@ static int cs35l41_pcm_startup(struct snd_pcm_substream *substream,
 	dev_info(cs35l41->dev,"%s.\n", __func__);
 
 #if defined(CONFIG_TARGET_PRODUCT_CS35L41_TDM)
-	cs35l41_set_dai_fmt(dai, SND_SOC_DAIFMT_CBS_CFS|SND_SOC_DAIFMT_DSP_A);
+	cs35l41_set_dai_fmt(dai, SND_SOC_DAIFMT_CBC_CFC|SND_SOC_DAIFMT_DSP_A);
 #else
-	cs35l41_set_dai_fmt(dai, SND_SOC_DAIFMT_CBS_CFS|SND_SOC_DAIFMT_I2S);
+	cs35l41_set_dai_fmt(dai, SND_SOC_DAIFMT_CBC_CFC|SND_SOC_DAIFMT_I2S);
 #endif
 	//cs35l41_codec_set_sysclk(codec, 0, 0, 1536000, 0);
 #if 0
@@ -1772,7 +1845,7 @@ static int cs35l41_dai_set_sysclk(struct snd_soc_dai *dai,
 	return 0;
 }
 
-static int  cs35l41_digital_mute(struct snd_soc_dai *dai, int mute)
+static int  cs35l41_digital_mute(struct snd_soc_dai *dai, int mute, int direction)
 {
 
 	struct cs35l41_private *cs35l41 =
@@ -2053,17 +2126,17 @@ static int cs35l41_component_probe(struct snd_soc_component *component)
 		regmap_write(cs35l41->regmap, CS35L41_VPBR_CFG, 0x2005304);
 		#endif
 	} else {
-		snd_soc_dapm_ignore_suspend(dapm, "RCV AMP Playback");
-		snd_soc_dapm_ignore_suspend(dapm, "RCV AMP Capture");
-		snd_soc_dapm_ignore_suspend(dapm, "RCV Main AMP");
-		snd_soc_dapm_ignore_suspend(dapm, "RCV SPK");
-		snd_soc_dapm_ignore_suspend(dapm, "RCV VP");
-		snd_soc_dapm_ignore_suspend(dapm, "RCV VBST");
-		snd_soc_dapm_ignore_suspend(dapm, "RCV ISENSE");
-		snd_soc_dapm_ignore_suspend(dapm, "RCV VSENSE");
-		snd_soc_dapm_ignore_suspend(dapm, "RCV TEMP");
-		snd_soc_dapm_ignore_suspend(dapm, "RCV DSP1 Preloader");
-		snd_soc_dapm_ignore_suspend(dapm, "RCV DSP1 Preload");
+		snd_soc_dapm_ignore_suspend(dapm, "AMP Playback");
+		snd_soc_dapm_ignore_suspend(dapm, "AMP Capture");
+		snd_soc_dapm_ignore_suspend(dapm, "Main AMP");
+		snd_soc_dapm_ignore_suspend(dapm, "SPK");
+		snd_soc_dapm_ignore_suspend(dapm, "VP");
+		snd_soc_dapm_ignore_suspend(dapm, "VBST");
+		snd_soc_dapm_ignore_suspend(dapm, "ISENSE");
+		snd_soc_dapm_ignore_suspend(dapm, "VSENSE");
+		snd_soc_dapm_ignore_suspend(dapm, "TEMP");
+		snd_soc_dapm_ignore_suspend(dapm, "DSP1 Preloader");
+		snd_soc_dapm_ignore_suspend(dapm, "DSP1 Preload");
 		#if defined(CONFIG_TARGET_PRODUCT_STAR)
 		regmap_write(cs35l41->regmap, CS35L41_VPBR_CFG, 0x2005306);
 		#endif
@@ -2170,7 +2243,8 @@ static const struct snd_soc_dai_ops cs35l41_ops = {
 	.set_fmt = cs35l41_set_dai_fmt,
 	.hw_params = cs35l41_pcm_hw_params,
 	.set_sysclk = cs35l41_dai_set_sysclk,
-	.digital_mute = cs35l41_digital_mute,
+	.mute_stream = cs35l41_digital_mute,
+	.no_capture_mute = 1,
 };
 
 static struct snd_soc_dai_driver cs35l41_dai[] = {
@@ -2192,7 +2266,7 @@ static struct snd_soc_dai_driver cs35l41_dai[] = {
 			.formats = CS35L41_TX_FORMATS,
 		},
 		.ops = &cs35l41_ops,
-		.symmetric_rates = 1,
+		.symmetric_rate = 1,
 	},
 };
 

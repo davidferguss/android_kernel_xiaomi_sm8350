@@ -82,7 +82,10 @@
 #define ELLIPTIC_SYSTEM_CONFIGURATION_CAPTURE 31
 #define ELLIPTIC_SYSTEM_CONFIGURATION_INPUT_CHANNELS 32
 #define ELLIPTIC_SYSTEM_CONFIGURATION_REPORT_NONE 33
+
 #define ELLIPTIC_SYSTEM_CONFIGURATION_RE_SEND  34
+
+
 #define ELLIPTIC_SYSTEM_CONFIGURATION_MAX_CONTEXT_VALUE 0x7FFFFFFF
 
 
@@ -188,3 +191,9 @@ int elliptic_trigger_branch_msg(void);
 int elliptic_trigger_tag_msg(void);
 
 int elliptic_trigger_diagnostics_msg(void);
+
+void elliptic_set_diagnostics_data(uint8_t *diag_data, size_t size);
+int get_elliptic_calibration_data(uint8_t *caldata, uint32_t max_size);
+int get_elliptic_calibration_v2_data(uint8_t *caldata, uint32_t max_size);
+int get_elliptic_diagnostics_data(uint8_t *diagdata, uint32_t max_size);
+

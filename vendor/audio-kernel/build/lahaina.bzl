@@ -37,6 +37,8 @@ def define_lahaina():
             "wcd937x_slave_dlkm",
             "wcd938x_dlkm",
             "wcd938x_slave_dlkm",
+            "us_prox_iio",
+            "cs35l41_dlkm",
         ],
         config_options = [
             "CONFIG_SND_SOC_LAHAINA",
@@ -54,5 +56,13 @@ def define_lahaina():
             "CONFIG_SND_SOC_WCD9XXX_V2",
             "CONFIG_SND_SOC_WCD_MBHC_ADC",
             "CONFIG_MSM_EXT_DISPLAY",
+            "CONFIG_TARGET_PRODUCT_VILI",
+            "CONFIG_TARGET_PRODUCT_CS35L41_TDM",
+            "CONFIG_AUDIO_SMARTPA_STEREO",
+            "CONFIG_AUXPCM_DISABLE",
+            "CONFIG_MSM_CSPL",
+            "CONFIG_ELUS_PROXIMITY",
+            "CONFIG_MIUS_PROXIMITY",
+            "CONFIG_QGKI_SYSTEM",
         ]
     )

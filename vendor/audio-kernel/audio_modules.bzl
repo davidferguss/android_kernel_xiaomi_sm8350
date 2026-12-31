@@ -53,10 +53,35 @@ audio_modules.register(
         ],
         "CONFIG_WCD9XXX_CODEC_CORE": [
             "audio_slimslave.c"
-        ]
+        ],
+        "CONFIG_TARGET_PRODUCT_VILI": [
+            "model_loader.c",
+        ],
+        "CONFIG_MSM_CSPL": [
+            "msm-cirrus-playback.c",
+        ],
+        "CONFIG_ELUS_PROXIMITY": [
+            "apr_elliptic.c",
+            "elliptic/elliptic.c",
+            "elliptic/elliptic_sysfs.c",
+            "elliptic/elliptic_mixer_controls.c",
+            "elliptic/io_modules/msm/elliptic_data_msm_io.c",
+            "elliptic/io_modules/userspace/elliptic_data_userspace_io.c",
+            "elliptic/io_modules/userspace/elliptic_data_userspace_ctrl.c",
+        ],
+        "CONFIG_MIUS_PROXIMITY": [
+            "apr_mius.c",
+            "mius/mius.c",
+            "mius/mius_sysfs.c",
+            "mius/mius_mixer_controls.c",
+            "mius/io_modules/msm/mius_data_msm_io.c",
+            "mius/io_modules/userspace/mius_data_userspace_io.c",
+            "mius/io_modules/userspace/mius_data_userspace_ctrl.c",
+        ],
     },
     deps = [ ":%b_snd_event_dlkm",
              ":%b_apr_dlkm",
+             ":%b_us_prox_iio",
     ],
 )
 
@@ -292,7 +317,10 @@ audio_modules.register(
     path = ASOC_CODECS_PATH,
     config_option = "CONFIG_SND_SOC_WCD_MBHC",
     srcs = ["wcd-mbhc-v2.c"],
-    deps = [":%b_swr_dlkm"],
+    deps = [":%b_swr_dlkm",
+            ":%b_bolero_cdc_dlkm",
+            ":%b_tx_macro_dlkm",
+    ],
     conditional_srcs = {
         "CONFIG_SND_SOC_WCD_MBHC_ADC": [
             "wcd-mbhc-adc.c"
@@ -547,4 +575,26 @@ audio_modules.register(
     config_option = "CONFIG_SND_SOC_WCD938X_SLAVE",
     srcs = ["wcd938x-slave.c"],
     deps = [":%b_swr_dlkm"],
+)
+# >>>> VILI <<<<
+audio_modules.register(
+    name = "us_prox_iio",
+    path = ASOC_PATH + "/iio",
+    config_option = "CONFIG_MIUS_IIO",
+    srcs = [
+        "us_prox.c",
+        "kefifo_buf.c",
+    ],
+)
+audio_modules.register(
+    name = "cs35l41_dlkm",
+    path = ASOC_CODECS_PATH + "/cs35l41",
+    config_option = "CONFIG_SND_SOC_CS35L41",
+    srcs = [
+        "cs35l41.c",
+        "cs35l41-i2c.c",
+        "cs35l41-tables.c",
+        "wm_adsp.c",
+    ],
+    deps = [":%b_snd_event_dlkm"],
 )

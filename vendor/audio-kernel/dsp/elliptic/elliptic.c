@@ -1,8 +1,10 @@
 /**
 * Copyright Elliptic Labs
+* Copyright (C) 2021 XiaoMi, Inc.
 *
 */
 /* #define DEBUG */
+#include "../q6_init.h"
 #include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/version.h>
@@ -723,7 +725,7 @@ int __init elliptic_driver_init(void)
 	}
 
 	elliptic_major = MAJOR(device_number);
-	elliptic_class = class_create(THIS_MODULE, "chardev");
+	elliptic_class = class_create("chardev");
 
 	if (elliptic_class == NULL) {
 		EL_PRINT_E("Class creation failed");

@@ -791,7 +791,8 @@ static int swrm_get_port_config(struct swr_mstr_ctrl *swrm)
 	struct port_params *params;
 	u32 usecase = 0;
 
-	if (swrm->master_id == MASTER_ID_TX || swrm->master_id == MASTER_ID_BT)
+	if ((swrm->master_id == MASTER_ID_TX && !swrm->tx_board_table) ||
+		swrm->master_id == MASTER_ID_BT)
 		return 0;
 	/* TODO - Send usecase information to avoid checking for master_id */
 	if (swrm->mport_cfg[SWRM_DSD_PARAMS_PORT].port_en &&
@@ -800,6 +801,15 @@ static int swrm_get_port_config(struct swr_mstr_ctrl *swrm)
 	else if ((swrm->master_id == MASTER_ID_RX) &&
 		(swrm->bus_clk == SWR_CLK_RATE_11P2896MHZ))
 		usecase = 2;
+
+	if (swrm->master_id == MASTER_ID_TX) {
+		if (swrm->bus_clk == SWR_CLK_RATE_4P8MHZ)
+			usecase = 1;
+		else if (swrm->bus_clk == SWR_CLK_RATE_0P6MHZ)
+			usecase = 2;
+		if (!swrm->port_param || !swrm->port_param[usecase])
+			return -EINVAL;
+	}
 
 	if ((swrm->master_id == MASTER_ID_WSA) &&
 	    swrm->mport_cfg[SWRM_SPK_DAC_PORT_RECEIVER].port_en &&
@@ -1557,6 +1567,16 @@ static void swrm_get_device_frame_shape(struct swr_mstr_ctrl *swrm,
 			port_req->blk_pack_mode = pp_port->bp_mode;
 			port_req->blk_grp_count = pp_port->bgp_ctrl;
 			port_req->lane_ctrl = pp_port->lane_ctrl;
+		} else if (swrm->tx_board_table) {
+			port_req->sinterval = mport->sinterval;
+			port_req->offset1 = mport->offset1;
+			port_req->offset2 = mport->offset2;
+			port_req->hstart = mport->hstart;
+			port_req->hstop = mport->hstop;
+			port_req->word_length = mport->word_length;
+			port_req->blk_pack_mode = mport->blk_pack_mode;
+			port_req->blk_grp_count = mport->blk_grp_count;
+			port_req->lane_ctrl = mport->lane_ctrl;
 		}
 		else {
 			uc = swrm_get_uc(swrm->bus_clk);
@@ -1676,8 +1696,9 @@ static void swrm_copy_data_port_config(struct swr_master *master, u8 bank)
 			if (j == 1) {
 				sinterval = port_req->sinterval;
 				lane_ctrl = port_req->lane_ctrl;
-			} else if (sinterval != port_req->sinterval ||
-					lane_ctrl != port_req->lane_ctrl) {
+			} else if (!swrm->tx_board_table &&
+					(sinterval != port_req->sinterval ||
+					lane_ctrl != port_req->lane_ctrl)) {
 				dev_err_ratelimited(swrm->dev,
 					"%s:slaves/slave ports attaching to mport%d"\
 					" are not using same SI or data lane, update slave tables,"\
@@ -1860,10 +1881,17 @@ static void swrm_copy_data_port_config(struct swr_master *master, u8 bank)
 			}
 
 			port_req->ch_en = port_req->req_ch;
-			dev_offset[port_req->dev_num] = port_req->offset1;
+			if (swrm->tx_board_table)
+				dev_offset[port_req->dev_num] =
+					min(dev_offset[port_req->dev_num],
+						port_req->offset1);
+			else
+				dev_offset[port_req->dev_num] = port_req->offset1;
 		}
 
-		if (swrm->master_id == MASTER_ID_TX) {
+		if (swrm->master_id == MASTER_ID_TX && swrm->tx_board_table) {
+			/* interval and lane already come from the board table */
+		} else if (swrm->master_id == MASTER_ID_TX) {
 			mport->sinterval = sinterval;
 			mport->lane_ctrl = lane_ctrl;
 		} else if (swrm->master_id == MASTER_ID_BT) {
@@ -3346,6 +3374,9 @@ static int swrm_probe(struct platform_device *pdev)
 	/* Parse soundwire slave physical address(es) */
 	swrm->phy_dev[0] = 0;
 	swrm->use_custom_phy_addr = false;
+	swrm->tx_board_table = swrm->master_id == MASTER_ID_TX &&
+		of_property_read_bool(pdev->dev.of_node,
+				      "xiaomi,tx-board-port-table");
 	if (of_find_property(pdev->dev.of_node, "qcom,swr-phy-dev-addr",
 			&map_size)) {
 		map_length = map_size / (SWRM_PHY_ADDR_MAP_COUNT * sizeof(u32));

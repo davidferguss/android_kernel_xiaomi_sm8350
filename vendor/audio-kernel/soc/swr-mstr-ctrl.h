@@ -198,6 +198,7 @@ struct swr_mstr_ctrl {
 	u64 phy_dev[SWRM_NUM_AUTO_ENUM_SLAVES + 1];
 	u64 logical_dev[SWRM_NUM_AUTO_ENUM_SLAVES + 1];
 	bool use_custom_phy_addr;
+	bool tx_board_table;
 	u32 is_always_on;
 	bool clk_stop_wakeup;
 	struct swr_port_params pp[SWR_UC_MAX][SWR_MAX_MSTR_PORT_NUM];/*max_devNum * max_ports 11 * 14 */

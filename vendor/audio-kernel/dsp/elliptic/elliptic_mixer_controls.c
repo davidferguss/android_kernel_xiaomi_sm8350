@@ -319,14 +319,14 @@ int get_elliptic_diagnostics_data(uint8_t *diagdata, uint32_t max_size)
 
 static uint32_t ultrasound_enable_cache;
 
-int elliptic_ultrasound_enable_get(struct snd_kcontrol *kcontrol,
+static int elliptic_ultrasound_enable_get(struct snd_kcontrol *kcontrol,
 					  struct snd_ctl_elem_value *ucontrol)
 {
 	ucontrol->value.integer.value[0] = ultrasound_enable_cache;
 	return 0;
 }
 
-int elliptic_ultrasound_enable_set(struct snd_kcontrol *kcontrol,
+static int elliptic_ultrasound_enable_set(struct snd_kcontrol *kcontrol,
 					  struct snd_ctl_elem_value *ucontrol)
 {
 	static bool triggered_engine_info;
@@ -350,14 +350,14 @@ int elliptic_ultrasound_enable_set(struct snd_kcontrol *kcontrol,
 
 static uint32_t ultrasound_tx_port_cache;
 
-int elliptic_ultrasound_tx_port_get(struct snd_kcontrol *kcontrol,
+static int elliptic_ultrasound_tx_port_get(struct snd_kcontrol *kcontrol,
 					  struct snd_ctl_elem_value *ucontrol)
 {
 	ucontrol->value.integer.value[0] = ultrasound_tx_port_cache;
 	return 0;
 }
 
-int elliptic_ultrasound_tx_port_set(struct snd_kcontrol *kcontrol,
+static int elliptic_ultrasound_tx_port_set(struct snd_kcontrol *kcontrol,
 					  struct snd_ctl_elem_value *ucontrol)
 {
 	int ret;
@@ -381,14 +381,14 @@ int elliptic_ultrasound_tx_port_set(struct snd_kcontrol *kcontrol,
 
 static uint32_t ultrasound_rx_port_cache;
 
-int elliptic_ultrasound_rx_port_get(struct snd_kcontrol *kcontrol,
+static int elliptic_ultrasound_rx_port_get(struct snd_kcontrol *kcontrol,
 					  struct snd_ctl_elem_value *ucontrol)
 {
 	ucontrol->value.integer.value[0] = ultrasound_rx_port_cache;
 	return 0;
 }
 
-int elliptic_ultrasound_rx_port_set(struct snd_kcontrol *kcontrol,
+static int elliptic_ultrasound_rx_port_set(struct snd_kcontrol *kcontrol,
 					  struct snd_ctl_elem_value *ucontrol)
 {
 	int ret;
@@ -410,7 +410,7 @@ int elliptic_ultrasound_rx_port_set(struct snd_kcontrol *kcontrol,
 	return 0;
 }
 
-int elliptic_ultrasound_rampdown_get(struct snd_kcontrol *kcontrol,
+static int elliptic_ultrasound_rampdown_get(struct snd_kcontrol *kcontrol,
 					struct snd_ctl_elem_value *ucontrol)
 {
 	/* Rampdown is a strobe, so always return Off */
@@ -418,7 +418,7 @@ int elliptic_ultrasound_rampdown_get(struct snd_kcontrol *kcontrol,
 	return 0;
 }
 
-int elliptic_ultrasound_rampdown_set(struct snd_kcontrol *kcontrol,
+static int elliptic_ultrasound_rampdown_set(struct snd_kcontrol *kcontrol,
 					struct snd_ctl_elem_value *ucontrol)
 {
 	int32_t msg[4] = {-1, 0, 0, 0};
@@ -430,7 +430,7 @@ int elliptic_ultrasound_rampdown_set(struct snd_kcontrol *kcontrol,
 		(const char *)msg, sizeof(msg));
 }
 
-int elliptic_ultrasound_diagnostics_get(struct snd_kcontrol *kcontrol,
+static int elliptic_ultrasound_diagnostics_get(struct snd_kcontrol *kcontrol,
 					struct snd_ctl_elem_value *ucontrol)
 {
 	/* Diagnostics is a strobe, so always return Off */
@@ -438,7 +438,7 @@ int elliptic_ultrasound_diagnostics_get(struct snd_kcontrol *kcontrol,
 	return 0;
 }
 
-int elliptic_ultrasound_request_diagnostics(struct snd_kcontrol *kcontrol,
+static int elliptic_ultrasound_request_diagnostics(struct snd_kcontrol *kcontrol,
 					struct snd_ctl_elem_value *ucontrol)
 {
 	int32_t msg[3] = {ESCPT_ENGINE_DIAGNOSTICS, 0, 0};
@@ -450,7 +450,7 @@ int elliptic_ultrasound_request_diagnostics(struct snd_kcontrol *kcontrol,
 				(const char *)msg, sizeof(msg));
 }
 
-int elliptic_system_configuration_get(struct snd_kcontrol *kcontrol,
+static int elliptic_system_configuration_get(struct snd_kcontrol *kcontrol,
 					  struct snd_ctl_elem_value *ucontrol)
 {
 	memcpy(ucontrol->value.bytes.data, &elliptic_system_configuration,
@@ -458,7 +458,7 @@ int elliptic_system_configuration_get(struct snd_kcontrol *kcontrol,
 	return 0;
 }
 
-int elliptic_system_configuration_put(struct snd_kcontrol *kcontrol,
+static int elliptic_system_configuration_put(struct snd_kcontrol *kcontrol,
 					  struct snd_ctl_elem_value *ucontrol)
 {
 	memcpy(&elliptic_system_configuration, ucontrol->value.bytes.data,
@@ -469,7 +469,7 @@ int elliptic_system_configuration_put(struct snd_kcontrol *kcontrol,
 				  ELLIPTIC_SYSTEM_CONFIGURATION_SIZE);
 }
 
-int elliptic_calibration_data_get(struct snd_kcontrol *kcontrol,
+static int elliptic_calibration_data_get(struct snd_kcontrol *kcontrol,
 				  struct snd_ctl_elem_value *ucontrol)
 {
 	memcpy(ucontrol->value.bytes.data,
@@ -478,7 +478,7 @@ int elliptic_calibration_data_get(struct snd_kcontrol *kcontrol,
 	return 0;
 }
 
-int elliptic_calibration_data_put(struct snd_kcontrol *kcontrol,
+static int elliptic_calibration_data_put(struct snd_kcontrol *kcontrol,
 				  struct snd_ctl_elem_value *ucontrol)
 {
 	memcpy(&elliptic_engine_calibration_data_cache,
@@ -489,7 +489,7 @@ int elliptic_calibration_data_put(struct snd_kcontrol *kcontrol,
 			ELLIPTIC_CALIBRATION_DATA_SIZE);
 }
 
-int elliptic_calibration_v2_data_get(struct snd_kcontrol *kcontrol,
+static int elliptic_calibration_v2_data_get(struct snd_kcontrol *kcontrol,
 				  struct snd_ctl_elem_value *ucontrol)
 {
 	struct elliptic_shared_data_block *calibration_obj =
@@ -506,7 +506,7 @@ int elliptic_calibration_v2_data_get(struct snd_kcontrol *kcontrol,
 	return 0;
 }
 
-int elliptic_calibration_v2_data_put(struct snd_kcontrol *kcontrol,
+static int elliptic_calibration_v2_data_put(struct snd_kcontrol *kcontrol,
 				  struct snd_ctl_elem_value *ucontrol)
 {
 	memcpy(&elliptic_engine_calibration_v2_data_cache,
@@ -517,7 +517,7 @@ int elliptic_calibration_v2_data_put(struct snd_kcontrol *kcontrol,
 		ELLIPTIC_CALIBRATION_V2_DATA_SIZE);
 }
 
-int elliptic_diagnostics_data_get(struct snd_kcontrol *kcontrol,
+static int elliptic_diagnostics_data_get(struct snd_kcontrol *kcontrol,
 				  struct snd_ctl_elem_value *ucontrol)
 {
 	memcpy(ucontrol->value.bytes.data,
@@ -526,13 +526,13 @@ int elliptic_diagnostics_data_get(struct snd_kcontrol *kcontrol,
 	return 0;
 }
 
-int elliptic_diagnostics_data_put(struct snd_kcontrol *kcontrol,
+static int elliptic_diagnostics_data_put(struct snd_kcontrol *kcontrol,
 				  struct snd_ctl_elem_value *ucontrol)
 {
 	return 0;
 }
 
-int elliptic_ml_data_get(struct snd_kcontrol *kcontrol,
+static int elliptic_ml_data_get(struct snd_kcontrol *kcontrol,
 				  struct snd_ctl_elem_value *ucontrol)
 {
 	struct elliptic_shared_data_block *ml_obj =
@@ -549,7 +549,7 @@ int elliptic_ml_data_get(struct snd_kcontrol *kcontrol,
 	return 0;
 }
 
-int elliptic_ml_data_put(struct snd_kcontrol *kcontrol,
+static int elliptic_ml_data_put(struct snd_kcontrol *kcontrol,
 				  struct snd_ctl_elem_value *ucontrol)
 {
 	return elliptic_data_write(ELLIPTIC_ULTRASOUND_SET_PARAMS,
@@ -557,7 +557,7 @@ int elliptic_ml_data_put(struct snd_kcontrol *kcontrol,
 		ELLIPTIC_ML_DATA_SIZE);
 }
 
-int elliptic_sensor_data_get(struct snd_kcontrol *kcontrol,
+static int elliptic_sensor_data_get(struct snd_kcontrol *kcontrol,
 				  struct snd_ctl_elem_value *ucontrol)
 {
 	memcpy(ucontrol->value.bytes.data,
@@ -566,7 +566,7 @@ int elliptic_sensor_data_get(struct snd_kcontrol *kcontrol,
 	return 0;
 }
 
-int elliptic_sensor_data_put(struct snd_kcontrol *kcontrol,
+static int elliptic_sensor_data_put(struct snd_kcontrol *kcontrol,
 				  struct snd_ctl_elem_value *ucontrol)
 {
 	memcpy(&elliptic_engine_sensor_data_cache,
@@ -577,7 +577,7 @@ int elliptic_sensor_data_put(struct snd_kcontrol *kcontrol,
 		ELLIPTIC_SENSOR_DATA_SIZE);
 }
 
-int elliptic_version_data_get(struct snd_kcontrol *kcontrol,
+static int elliptic_version_data_get(struct snd_kcontrol *kcontrol,
 				  struct snd_ctl_elem_value *ucontrol)
 {
 	memcpy(ucontrol->value.bytes.data, &elliptic_engine_version_cache,
@@ -585,13 +585,13 @@ int elliptic_version_data_get(struct snd_kcontrol *kcontrol,
 	return 0;
 }
 
-int elliptic_version_data_put(struct snd_kcontrol *kcontrol,
+static int elliptic_version_data_put(struct snd_kcontrol *kcontrol,
 				  struct snd_ctl_elem_value *ucontrol)
 {
 	return 0;
 }
 
-int elliptic_branch_data_get(struct snd_kcontrol *kcontrol,
+static int elliptic_branch_data_get(struct snd_kcontrol *kcontrol,
 				 struct snd_ctl_elem_value *ucontrol)
 {
 	memcpy(ucontrol->value.bytes.data, &elliptic_engine_branch_cache,
@@ -599,13 +599,13 @@ int elliptic_branch_data_get(struct snd_kcontrol *kcontrol,
 	return 0;
 }
 
-int elliptic_branch_data_put(struct snd_kcontrol *kcontrol,
+static int elliptic_branch_data_put(struct snd_kcontrol *kcontrol,
 				 struct snd_ctl_elem_value *ucontrol)
 {
 	return 0;
 }
 
-int elliptic_tag_data_get(struct snd_kcontrol *kcontrol,
+static int elliptic_tag_data_get(struct snd_kcontrol *kcontrol,
 				 struct snd_ctl_elem_value *ucontrol)
 {
 	memcpy(ucontrol->value.bytes.data, &elliptic_engine_tag_cache,
@@ -613,13 +613,13 @@ int elliptic_tag_data_get(struct snd_kcontrol *kcontrol,
 	return 0;
 }
 
-int elliptic_tag_data_put(struct snd_kcontrol *kcontrol,
+static int elliptic_tag_data_put(struct snd_kcontrol *kcontrol,
 				 struct snd_ctl_elem_value *ucontrol)
 {
 	return 0;
 }
 
-int elliptic_calibration_param_get(
+static int elliptic_calibration_param_get(
 	struct snd_kcontrol *kcontrol,
 	struct snd_ctl_elem_value *ucontrol)
 {
@@ -652,7 +652,7 @@ int elliptic_calibration_param_get(
 	return 1;
 }
 
-int elliptic_calibration_param_put(
+static int elliptic_calibration_param_put(
 	struct snd_kcontrol *kcontrol,
 	struct snd_ctl_elem_value *ucontrol)
 {
@@ -700,7 +700,7 @@ int elliptic_calibration_param_put(
 				  (u8 *)&param, sizeof(param));
 }
 
-int elliptic_system_configuration_param_get(
+static int elliptic_system_configuration_param_get(
 	struct snd_kcontrol *kcontrol,
 	struct snd_ctl_elem_value *ucontrol)
 {
@@ -776,6 +776,7 @@ int elliptic_system_configuration_param_get(
 	case ELLIPTIC_SYSTEM_CONFIGURATION_CALIBRATION_METHOD:
 		ucontrol->value.integer.value[0] =
 			elliptic_system_configuration_cache.calibration_method;
+		break;
 	case ELLIPTIC_SYSTEM_CONFIGURATION_DEBUG_MODE:
 		ucontrol->value.integer.value[0] =
 			elliptic_system_configuration_cache.debug_mode;
@@ -806,7 +807,7 @@ int elliptic_system_configuration_param_get(
 
 
 
-int elliptic_system_configuration_param_put(
+static int elliptic_system_configuration_param_put(
 	struct snd_kcontrol *kcontrol,
 	struct snd_ctl_elem_value *ucontrol)
 {
@@ -814,7 +815,7 @@ int elliptic_system_configuration_param_put(
 		(struct soc_mixer_control *)kcontrol->private_value;
 	struct elliptic_system_configuration_parameter param;
 
-	pr_err("%s: reg: %d shift: %d val: %d\n", __func__, mc->reg, mc->shift, 
+	pr_err("%s: reg: %d shift: %d val: %ld\n", __func__, mc->reg, mc->shift, 
 		ucontrol->value.integer.value[0]);
 
 	if (mc->reg != ELLIPTIC_SYSTEM_CONFIGURATION)
@@ -1284,7 +1285,7 @@ static const struct snd_kcontrol_new ultrasound_filter_mixer_controls[] = {
 	0,
 	elliptic_system_configuration_param_get,
 	elliptic_system_configuration_param_put),
-    
+   
 	SOC_SINGLE_EXT("Ultrasound RE SEND",
 	ELLIPTIC_SYSTEM_CONFIGURATION,
 	ELLIPTIC_SYSTEM_CONFIGURATION_RE_SEND,

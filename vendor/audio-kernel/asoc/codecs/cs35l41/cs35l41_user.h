@@ -2,6 +2,7 @@
  * linux/sound/cs35l41.h -- Platform data for CS35L41
  *
  * Copyright (c) 2018 Cirrus Logic Inc.
+ * Copyright (C) 2021 XiaoMi, Inc.
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 2 as
@@ -10,6 +11,8 @@
 
 #ifndef __CS35L41_USER_H
 #define __CS35L41_USER_H
+
+#include <linux/mutex.h>
 
 struct classh_cfg {
 	bool classh_bst_override;
@@ -81,6 +84,8 @@ struct cs35l41_private {
 	struct mutex rate_lock;
 	int dc_current_cnt;
 	int cspl_cmd;
+	/* Serializes complete DAPM main-amp and SSR power sequences. */
+	struct mutex power_lock;
 };
 
 void cs35l41_ssr_recovery(struct device *dev, void *data);

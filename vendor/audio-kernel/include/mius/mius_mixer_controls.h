@@ -195,3 +195,9 @@ int mius_trigger_branch_msg(void);
 int mius_trigger_tag_msg(void);
 
 int mius_trigger_diagnostics_msg(void);
+
+int get_mius_calibration_data(uint8_t *caldata, uint32_t max_size);
+int get_mius_calibration_v2_data(uint8_t *caldata, uint32_t max_size);
+int get_mius_diagnostics_data(uint8_t *diagdata, uint32_t max_size);
+void mius_set_diagnostics_data(uint8_t *diag_data, size_t size);
+
