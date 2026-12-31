@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Xiaomi 11T Pro (vili): the memory map its bootloader, TZ and signed
+ * firmware use, from the 5.4 lahaina.dtsi. Qualcomm's 6.12 map puts the
+ * DSPs and the modem elsewhere.
+ */
+&xbl_aop_mem {
+	reg = <0x0 0x80600000 0x0 0x260000>;
+};
+
+&pil_video_mem {
+	reg = <0x0 0x85700000 0x0 0x500000>;
+};
+
+&pil_adsp_mem {
+	reg = <0x0 0x86100000 0x0 0x3900000>;
+};
+
+&pil_slpi_mem {
+	reg = <0x0 0x89a00000 0x0 0x2f00000>;
+};
+
+&pil_cdsp_mem {
+	reg = <0x0 0x8c900000 0x0 0x1e00000>;
+};
+
+&pil_ipa_fw_mem {
+	reg = <0x0 0x8e700000 0x0 0x10000>;
+};
+
+&pil_ipa_gsi_mem {
+	reg = <0x0 0x8e710000 0x0 0xa000>;
+};
+
+&pil_gpu_mem {
+	reg = <0x0 0x8e71a000 0x0 0x2000>;
+};
+
+&pil_spss_mem {
+	reg = <0x0 0x8e800000 0x0 0x100000>;
+};
+
+&pil_modem_mem {
+	reg = <0x0 0x8f000000 0x0 0x10000000>;
+};
+
+&removed_mem {
+	reg = <0x0 0xd8800000 0x0 0xa000000>;
+};
+
+&dfps_data_memory {
+	reg = <0x0 0xec900000 0x0 0x0100000>;
+};
+
+&qseecom_mem {
+	size = <0x0 0x1800000>;
+};
+
+&reserved_memory {
+	/* keeps the last kernel messages across a warm reset */
+	ramoops@ffc00000 {
+		compatible = "ramoops";
+		reg = <0x0 0xffc00000 0x0 0x100000>;
+		record-size = <0x20000>;
+		console-size = <0x80000>;
+		pmsg-size = <0x0>;
+		ftrace-size = <0x0>;
+		no-map;
+	};
+
+	/* the bootloader's framebuffer */
+	splash_memory: splash_region {
+		reg = <0x0 0xea600000 0x0 0x02300000>;
+		label = "cont_splash_region";
+	};
+};
+
+/* Carveouts for things this firmware does not run; none of them exist on 5.4 */
+&spu_tz_shared_mem {
+	status = "disabled";
+};
+
+&hyp_reserved_mem {
+	status = "disabled";
+};
+
+&pil_trustedvm_mem {
+	status = "disabled";
+};
+
+&qrtr_shbuf {
+	status = "disabled";
+};
+
+&chan0_shbuf {
+	status = "disabled";
+};
+
+&chan1_shbuf {
+	status = "disabled";
+};
+
+&non_secure_display_memory {
+	status = "disabled";
+};
+
+/*
+ * One heap without its region makes the whole qcom,dma-heaps probe fail.
+ * The 5.4 ION node has neither of these two.
+ */
+&soc {
+	qcom,dma-heaps {
+		qcom,display {
+			status = "disabled";
+		};
+
+		qcom,secure_sp_tz {
+			status = "disabled";
+		};
+	};
+};
+
+/*
+ * vili's modem asks for 3 MB to share with rmt_storage, as Xiaomi's 5.4
+ * lahaina.dtsi gives it. With Qualcomm's 2.5 MB it's refused and crashes.
+ */
+&soc {
+	qcom,rmtfs_sharedmem@0 {
+		reg = <0x0 0x300000>;
+	};
+};

@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Xiaomi 11T Pro (vili) sound: WCD938x headset codec, two Cirrus CS35L41
+ * speaker amps on the tertiary TDM. The board values are the 5.4 ones; what
+ * is added here is what the 6.12 audio drivers need to be told.
+ */
+#include "audio/lahaina-audio.dtsi"
+#include "audio/vili-audio-overlay.dtsi"
+
+/*
+ * 5.4 numbered the I2C buses in probe order. The sound card looks the amps up
+ * as cs35l41.1-0040 and cs35l41.1-0041, so keep those numbers.
+ */
+&aliases {
+	i2c0 = "/soc/qcom,qupv3_0_geni_se@9c0000/i2c@998000";
+	i2c1 = "/soc/qcom,qupv3_1_geni_se@ac0000/i2c@a80000";
+	i2c2 = "/soc/qcom,qupv3_1_geni_se@ac0000/i2c@a94000";
+	i2c3 = "/soc/qcom,qupv3_2_geni_se@8c0000/i2c@884000";
+	swr0 = "/soc/qcom,msm-audio-apr/qcom,q6core-audio/bolero-cdc/wsa-macro@3240000/wsa_swr_master";
+	swr1 = "/soc/qcom,msm-audio-apr/qcom,q6core-audio/bolero-cdc/rx-macro@3200000/rx_swr_master";
+	swr2 = "/soc/qcom,msm-audio-apr/qcom,q6core-audio/bolero-cdc/tx-macro@3220000/tx_swr_master";
+};
+
+&qupv3_se8_i2c {
+	status = "ok";
+	cs35l41_1: cs35l41@40 {
+		status = "ok";
+		compatible = "cirrus,cs35l41";
+		reset-gpios = <&tlmm 15 0>;
+		reg = <0x40>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <44 8>;
+		cirrus,temp-warn_threshold = <3>;
+		cirrus,boost-peak-milliamp = <4000>;
+		cirrus,boost-ind-nanohenry = <1000>;
+		cirrus,boost-cap-microfarad = <15>;
+		cirrus,asp-sdout-hiz = <3>;
+		sound-name-prefix = "RCV";
+		cirrus,gpio-config2 {
+			cirrus,gpio-src-select = <0x4>;
+			cirrus,gpio-output-enable;
+		};
+	};
+	cs35l41_2: cs35l41@41 {
+		compatible = "cirrus,cs35l41";
+		reset-gpios = <&tlmm 15 0>;
+		spksw-gpios = <&tlmm 3 0>;
+		reg = <0x41>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <79 8>;
+		cirrus,temp-warn_threshold = <3>;
+		cirrus,boost-peak-milliamp = <4000>;
+		cirrus,boost-ind-nanohenry = <1000>;
+		cirrus,boost-cap-microfarad = <15>;
+		cirrus,asp-sdout-hiz = <3>;
+		cirrus,right-channel-amp;
+		cirrus,gpio-config2 {
+			cirrus,gpio-src-select = <0x4>;
+			cirrus,gpio-output-enable;
+		};
+	};
+};
+
+/* 6.12 follows the ADSP through remoteproc */
+&audio_apr {
+	qcom,rproc-handle = <&adsp_pas>;
+};
+
+&adsp_loader {
+	qcom,rproc-handle = <&adsp_pas>;
+};
+
+&soc {
+	adsp_notify: qcom,msm-adsp-notify {
+		compatible = "qcom,adsp-notify";
+		qcom,rproc-handle = <&adsp_pas>;
+	};
+};
+
+/*
+ * Xiaomi's mixer paths put the headset mic (ADC2) and MBHC on the same master
+ * port, TX2. 6.12 refuses that because the codec ports use different lanes;
+ * program the ports from the board table, as 5.4 did.
+ */
+&swr2 {
+	xiaomi,tx-board-port-table;
+};
+
+/* The 6.12 codec does not probe without this; the lanes are Lahaina's */
+&wcd938x_codec {
+	qcom,swr-tx-port-params =
+		<OFFSET1_VAL0 LANE1>, <OFFSET1_VAL5 LANE0>, <OFFSET1_VAL1 LANE0>, <OFFSET1_VAL1 LANE0>,
+		<OFFSET1_VAL0 LANE1>, <OFFSET1_VAL2 LANE0>, <OFFSET1_VAL1 LANE0>, <OFFSET1_VAL1 LANE0>,
+		<OFFSET1_VAL1 LANE0>, <OFFSET1_VAL1 LANE0>, <OFFSET1_VAL1 LANE0>, <OFFSET1_VAL1 LANE0>,
+		<OFFSET1_VAL1 LANE0>, <OFFSET1_VAL1 LANE0>, <OFFSET1_VAL1 LANE0>, <OFFSET1_VAL1 LANE0>;
+};
+
+/*
+ * The card waits for every codec it lists. The Bluetooth one (btfmslim_slave)
+ * comes from bt_fm_slim, which has to be loaded before the machine driver.
+ */
+&lahaina_snd {
+	qcom,wcn-bt = <1>;
+};

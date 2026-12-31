@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * CX and MX keep their boot vote until every consumer has probed. The secure
+ * processor and the FM radio have no driver loaded here, so the vote stayed
+ * and the SoC never reached CX or AOSS sleep.
+ */
+
+&spss_pas {
+	status = "disabled";
+};
+
+&spss_utils {
+	status = "disabled";
+};
+
+&{/soc/qcom,spcom} {
+	status = "disabled";
+};
+
+&qupv3_se13_i2c {
+	nq@64 {
+		status = "disabled";
+	};
+};

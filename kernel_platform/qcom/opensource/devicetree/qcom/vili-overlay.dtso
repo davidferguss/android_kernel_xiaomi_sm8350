@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Xiaomi 11T Pro (vili, k3s): Snapdragon 888 (SM8350 v2.1)
+ *
+ * Starts from Qualcomm's Lahaina MTP board, which Xiaomi's 5.4 tree was
+ * also built on.
+ */
+
+/dts-v1/;
+/plugin/;
+
+#include "lahaina-mtp.dtsi"
+#include "vili/vili-memory.dtsi"
+#include "vili/display/lahaina-sde.dtsi"
+#include "vili/display/vili-display.dtsi"
+#include "vili/vili-common.dtsi"
+#include "vili/vili-touch.dtsi"
+#include "vili/vili-audio.dtsi"
+#include "vili/vili-haptics.dtsi"
+#include "vili/vili-gpu.dtsi"
+#include "vili/vili-wlan.dtsi"
+#include "vili/vili-ipa.dtsi"
+#include "vili/vili-video.dtsi"
+#include "vili/vili-cvp.dtsi"
+#include "vili/vili-fastrpc.dtsi"
+#include "vili/vili-bt.dtsi"
+#include "vili/vili-crypto.dtsi"
+#include "vili/vili-thermal.dtsi"
+#include "vili/vili-misc.dtsi"
+#include "vili/vili-sleep.dtsi"
+#include "vili/vili-camera.dtsi"
+#include "vili/vili-camera-sensor.dtsi"
+
+/ {
+	model = "Xiaomi vili (SM8350)";
+	compatible = "xiaomi,vili", "qcom,lahaina-mtp", "qcom,lahaina", "qcom,mtp";
+	qcom,msm-id = <415 0x20001>, <456 0x20001>, <501 0x20001>;
+	qcom,board-id = <0x10008 0>;
+	xiaomi,board-id = <0x8 0>;
+};

@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * vili's vibration motor. Qualcomm's 6.12 file drives it with 3600 mV for a
+ * 150 Hz motor; Xiaomi's is a 170 Hz one that runs at 1300 mV (the 5.4 tree
+ * says 1670 and the driver lowers it for vili).
+ */
+&pm8350b_haptics {
+	qcom,vmax-mv = <1300>;
+	qcom,lra-period-us = <5882>;
+	qcom,brake-disable;
+	qcom,lra-f0-min = <160>;
+	qcom,lra-f0-max = <180>;
+	qcom,lra-f0-default = <170>;
+	qcom,lra-f0-cal-count = <592>;
+};

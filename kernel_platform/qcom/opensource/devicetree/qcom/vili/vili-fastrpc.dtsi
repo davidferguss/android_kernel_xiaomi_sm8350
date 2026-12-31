@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * FastRPC for the legacy adsprpc driver. The 6.12 lahaina.dtsi still has the
+ * context banks of 5.4, with qcom,iommu-dma-addr-pool, which 6.12 ignores:
+ * reserve everything around that window instead.
+ */
+&soc {
+	fastrpc_iova: fastrpc_iommu_region_partition {
+		iommu-addresses = <&fastrpc_cb1 0x0 0x0 0x0 0x80000000>,
+				  <&fastrpc_cb1 0x0 0xf8000000 0x0 0x8000000>,
+				  <&fastrpc_cb2 0x0 0x0 0x0 0x80000000>,
+				  <&fastrpc_cb2 0x0 0xf8000000 0x0 0x8000000>,
+				  <&fastrpc_cb3 0x0 0x0 0x0 0x80000000>,
+				  <&fastrpc_cb3 0x0 0xf8000000 0x0 0x8000000>,
+				  <&fastrpc_cb4 0x0 0x0 0x0 0x80000000>,
+				  <&fastrpc_cb4 0x0 0xf8000000 0x0 0x8000000>,
+				  <&fastrpc_cb5 0x0 0x0 0x0 0x80000000>,
+				  <&fastrpc_cb5 0x0 0xf8000000 0x0 0x8000000>,
+				  <&fastrpc_cb6 0x0 0x0 0x0 0x80000000>,
+				  <&fastrpc_cb6 0x0 0xf8000000 0x0 0x8000000>,
+				  <&fastrpc_cb7 0x0 0x0 0x0 0x80000000>,
+				  <&fastrpc_cb7 0x0 0xf8000000 0x0 0x8000000>,
+				  <&fastrpc_cb8 0x0 0x0 0x0 0x80000000>,
+				  <&fastrpc_cb8 0x0 0xf8000000 0x0 0x8000000>,
+				  <&fastrpc_cb10 0x0 0x0 0x0 0x80000000>,
+				  <&fastrpc_cb10 0x0 0xf8000000 0x0 0x8000000>,
+				  <&fastrpc_cb11 0x0 0x0 0x0 0x80000000>,
+				  <&fastrpc_cb11 0x0 0xf8000000 0x0 0x8000000>,
+				  <&fastrpc_cb12 0x0 0x0 0x0 0x80000000>,
+				  <&fastrpc_cb12 0x0 0xf8000000 0x0 0x8000000>,
+				  <&fastrpc_cb13 0x0 0x0 0x0 0x80000000>,
+				  <&fastrpc_cb13 0x0 0xf8000000 0x0 0x8000000>,
+				  <&fastrpc_cb14 0x0 0x0 0x0 0x80000000>,
+				  <&fastrpc_cb14 0x0 0xf8000000 0x0 0x8000000>,
+				  <&fastrpc_cb15 0x0 0x0 0x0 0x80000000>,
+				  <&fastrpc_cb15 0x0 0xf8000000 0x0 0x8000000>,
+				  <&fastrpc_cb16 0x0 0x0 0x0 0x80000000>,
+				  <&fastrpc_cb16 0x0 0xf8000000 0x0 0x8000000>,
+				  <&fastrpc_cb17 0x0 0x0 0x0 0x80000000>,
+				  <&fastrpc_cb17 0x0 0xf8000000 0x0 0x8000000>,
+				  <&fastrpc_cb18 0x0 0x0 0x0 0x80000000>,
+				  <&fastrpc_cb18 0x0 0xf8000000 0x0 0x8000000>,
+				  <&fastrpc_cb19 0x0 0x0 0x0 0x80000000>,
+				  <&fastrpc_cb19 0x0 0xf8000000 0x0 0x8000000>;
+	};
+
+	fastrpc_secure_iova: fastrpc_secure_iommu_region_partition {
+		iommu-addresses = <&fastrpc_cb9 0x0 0x0 0x0 0x60000000>,
+				  <&fastrpc_cb9 0x0 0xd8000000 0x0 0x28000000>;
+	};
+
+	qcom,msm_fastrpc {
+		/* for the 64-bit iommu-addresses of the banks; soc is 1/1 */
+		#address-cells = <2>;
+		#size-cells = <2>;
+
+		fastrpc_cb1: qcom,msm_fastrpc_compute_cb1 {
+			memory-region = <&fastrpc_iova>;
+			/delete-property/ qcom,iommu-dma-addr-pool;
+		};
+
+		fastrpc_cb2: qcom,msm_fastrpc_compute_cb2 {
+			memory-region = <&fastrpc_iova>;
+			/delete-property/ qcom,iommu-dma-addr-pool;
+		};
+
+		fastrpc_cb3: qcom,msm_fastrpc_compute_cb3 {
+			memory-region = <&fastrpc_iova>;
+			/delete-property/ qcom,iommu-dma-addr-pool;
+		};
+
+		fastrpc_cb4: qcom,msm_fastrpc_compute_cb4 {
+			memory-region = <&fastrpc_iova>;
+			/delete-property/ qcom,iommu-dma-addr-pool;
+		};
+
+		fastrpc_cb5: qcom,msm_fastrpc_compute_cb5 {
+			memory-region = <&fastrpc_iova>;
+			/delete-property/ qcom,iommu-dma-addr-pool;
+		};
+
+		fastrpc_cb6: qcom,msm_fastrpc_compute_cb6 {
+			memory-region = <&fastrpc_iova>;
+			/delete-property/ qcom,iommu-dma-addr-pool;
+		};
+
+		fastrpc_cb7: qcom,msm_fastrpc_compute_cb7 {
+			memory-region = <&fastrpc_iova>;
+			/delete-property/ qcom,iommu-dma-addr-pool;
+		};
+
+		fastrpc_cb8: qcom,msm_fastrpc_compute_cb8 {
+			memory-region = <&fastrpc_iova>;
+			/delete-property/ qcom,iommu-dma-addr-pool;
+		};
+
+		fastrpc_cb9: qcom,msm_fastrpc_compute_cb9 {
+			memory-region = <&fastrpc_secure_iova>;
+			/delete-property/ qcom,iommu-dma-addr-pool;
+		};
+
+		fastrpc_cb10: qcom,msm_fastrpc_compute_cb10 {
+			memory-region = <&fastrpc_iova>;
+			/delete-property/ qcom,iommu-dma-addr-pool;
+		};
+
+		fastrpc_cb11: qcom,msm_fastrpc_compute_cb11 {
+			memory-region = <&fastrpc_iova>;
+			/delete-property/ qcom,iommu-dma-addr-pool;
+		};
+
+		fastrpc_cb12: qcom,msm_fastrpc_compute_cb12 {
+			memory-region = <&fastrpc_iova>;
+			/delete-property/ qcom,iommu-dma-addr-pool;
+		};
+
+		fastrpc_cb13: qcom,msm_fastrpc_compute_cb13 {
+			memory-region = <&fastrpc_iova>;
+			/delete-property/ qcom,iommu-dma-addr-pool;
+		};
+
+		fastrpc_cb14: qcom,msm_fastrpc_compute_cb14 {
+			memory-region = <&fastrpc_iova>;
+			/delete-property/ qcom,iommu-dma-addr-pool;
+		};
+
+		fastrpc_cb15: qcom,msm_fastrpc_compute_cb15 {
+			memory-region = <&fastrpc_iova>;
+			/delete-property/ qcom,iommu-dma-addr-pool;
+		};
+
+		fastrpc_cb16: qcom,msm_fastrpc_compute_cb16 {
+			memory-region = <&fastrpc_iova>;
+			/delete-property/ qcom,iommu-dma-addr-pool;
+		};
+
+		fastrpc_cb17: qcom,msm_fastrpc_compute_cb17 {
+			memory-region = <&fastrpc_iova>;
+			/delete-property/ qcom,iommu-dma-addr-pool;
+		};
+
+		fastrpc_cb18: qcom,msm_fastrpc_compute_cb18 {
+			memory-region = <&fastrpc_iova>;
+			/delete-property/ qcom,iommu-dma-addr-pool;
+		};
+
+		fastrpc_cb19: qcom,msm_fastrpc_compute_cb19 {
+			memory-region = <&fastrpc_iova>;
+			/delete-property/ qcom,iommu-dma-addr-pool;
+		};
+	};
+};
+
+&remoteproc_adsp_glink {
+		qcom,msm_fastrpc_rpmsg {
+			compatible = "qcom,msm-fastrpc-rpmsg";
+			qcom,glink-channels = "fastrpcglink-apps-dsp";
+			qcom,intents = <0x64 64>;
+		};
+};
+
+&remoteproc_cdsp_glink {
+		qcom,msm_fastrpc_rpmsg {
+			compatible = "qcom,msm-fastrpc-rpmsg";
+			qcom,glink-channels = "fastrpcglink-apps-dsp";
+			qcom,intents = <0x64 64>;
+		};
+};
+
+&remoteproc_slpi_glink {
+		qcom,msm_fastrpc_rpmsg {
+			compatible = "qcom,msm-fastrpc-rpmsg";
+			qcom,glink-channels = "fastrpcglink-apps-dsp";
+			qcom,intents = <0x64 64>;
+		};
+};

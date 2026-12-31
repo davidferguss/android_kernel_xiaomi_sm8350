@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include <dt-bindings/clock/qcom,gpucc-sm8350.h>
+#include <dt-bindings/clock/qcom,aop-qmp.h>
+#include "../gpu/lahaina-v2-gpu.dtsi"
+#include "vili-gpu-pwrlevels.dtsi"
