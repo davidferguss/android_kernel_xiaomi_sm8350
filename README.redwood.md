@@ -28,8 +28,7 @@ Display at 120 and 60 Hz, touch with double tap to wake (Goodix and
 FocalTech panels), GPU, Wi-Fi, Bluetooth and its audio, SIMs, mobile data
 including 5G, speakers, earpiece, microphones, video playback, camera,
 fingerprint, IR blaster, vibration, deep sleep, PD fast charging with
-Xiaomi's battery and adapter authentication, Widevine L1, USB file transfer,
-and KernelSU (as a loadable module).
+Xiaomi's battery and adapter authentication, Widevine L1 and USB file transfer.
 
 Known issues:
 
@@ -236,7 +235,7 @@ bash ~/redwood-6.12/scripts/pack-rom612.sh ~/rom/boot.img ~/rom/vendor_boot.img
 
 - **Flashable zip.** `make-zip.sh` makes an AnyKernel3 zip that flashes from
   recovery. It replaces the kernel, `dtbo` and all of `vendor_boot`, and keeps
-  the boot ramdisk, so KernelSU or Magisk stay installed. Its `vendor_boot` comes
+  the boot ramdisk. Its `vendor_boot` comes
   from the images you gave it, so flash it only on that same ROM build. Keep a
   backup of all three partitions first.
 - **In a ROM.** Don't build the kernel inside the ROM. The ready-made
