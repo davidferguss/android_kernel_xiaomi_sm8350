@@ -125,6 +125,11 @@ dist() {
 	mkdir -p "$OUT/dep/lib/modules/$rel"; cp "$o/modules"/*.ko "$OUT/dep/lib/modules/$rel/"
 	for m in qcom_edac tz_log_dlkm hdmi_dlkm mac80211 adsp_loader_dlkm; do rm -f "$OUT/dep/lib/modules/$rel/$m.ko" "$o/modules/$m.ko"; done
 	"$b/depmod" -b "$OUT/dep" -e -F "$o/System.map" "$rel" 2> "$o/depmod.log" || true
+	# Only what modules.load names reaches the phone, and first stage init stops at a module it can't load
+	sed 's|[^ ]*/||g' "$OUT/dep/lib/modules/$rel/modules.dep" | awk -v l="$o/modules.load" '
+		BEGIN { while ((getline m < l) > 0) have[m]; have["wlan.ko"] }
+		{ sub(":", "", $1) } $1 in have { for (i = 2; i <= NF; i++) if (!($i in have)) { print "MISSING " $i ", needed by " $1; bad = 1 } }
+		END { exit bad }' || exit 1
 	echo "$rel: $(ls "$o/modules" | wc -l) modules, $(grep -c . "$o/depmod.log" || true) depmod warnings, in $o"
 }
 

@@ -159,6 +159,7 @@ charger-ulog-glink.ko
 cpucp_log.ko
 eud.ko
 gh_tlmm_vm_mem_access.ko
+qcom_glink_spss.ko
 glink_probe.ko
 hung_task_enh.ko
 llcc_perfmon.ko
@@ -231,6 +232,7 @@ zsmalloc.ko
 qrtr-gunyah.ko
 qrtr-mhi.ko
 qrtr-smd.ko
+rfkill.ko
 cfg80211.ko
 usbrole.ko
 qseecom_dlkm.ko
@@ -250,6 +252,7 @@ dspboot.ko
 msm-vidc.ko
 btpower.ko
 bt_fm_slim.ko
+us_prox_iio.ko
 snd_event_dlkm.ko
 q6_notifier_dlkm.ko
 apr_dlkm.ko
