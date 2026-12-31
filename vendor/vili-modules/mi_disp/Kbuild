@@ -1,0 +1,2 @@
+obj-m := mi_disp_bridge.o
+ccflags-y += -I$(src)/../compat
