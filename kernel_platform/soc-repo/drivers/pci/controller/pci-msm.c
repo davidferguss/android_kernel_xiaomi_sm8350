@@ -6728,6 +6728,10 @@ static void msm_pcie_configure_axi_halt(struct msm_pcie_dev_t *dev)
 		val = reg_value & ~WR_HALT_EN;
 	}
 
+	/* vili: RC0 (QCA6490) keeps the write halt window on, as 5.4 does */
+	if (dev->rc_idx == 0 && !dev->wr_halt_size)
+		val = reg_value | WR_HALT_EN;
+
 	msm_pcie_write_reg(dev->parf, PCIE20_PARF_AXI_MSTR_WR_ADDR_HALT, val);
 
 	/* Configure RD_HALT_EN based on dev->read_halt_en */
