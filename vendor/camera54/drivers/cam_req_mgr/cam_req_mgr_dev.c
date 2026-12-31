@@ -700,7 +700,7 @@ EXPORT_SYMBOL(cam_subdev_notify_message);
 
 
 static int cam_req_mgr_ordered_list_cmp(void *priv,
-	struct list_head *head_1, struct list_head *head_2)
+	const struct list_head *head_1, const struct list_head *head_2)
 {
 	struct cam_subdev *entry_1 =
 		list_entry(head_1, struct cam_subdev, list);
@@ -926,10 +926,10 @@ static const struct component_master_ops cam_req_mgr_component_master_ops = {
 	.unbind = cam_req_mgr_component_master_unbind,
 };
 
-static int cam_req_mgr_remove(struct platform_device *pdev)
+static void cam_req_mgr_remove(struct platform_device *pdev)
 {
 	component_master_del(&pdev->dev, &cam_req_mgr_component_master_ops);
-	return 0;
+	return;
 }
 
 static int cam_req_mgr_probe(struct platform_device *pdev)

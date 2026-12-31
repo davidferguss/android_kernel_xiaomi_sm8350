@@ -160,9 +160,10 @@ static int cam_actuator_init_subdev(struct cam_actuator_ctrl_t *a_ctrl)
 	return rc;
 }
 
-static int32_t cam_actuator_driver_i2c_probe(struct i2c_client *client,
-	const struct i2c_device_id *id)
+static int32_t cam_actuator_driver_i2c_probe(struct i2c_client *client)
 {
+	const struct i2c_device_id *id = i2c_client_get_device_id(client);
+
 	int32_t                         rc = 0;
 	int32_t                         i = 0;
 	struct cam_actuator_ctrl_t      *a_ctrl;
@@ -385,14 +386,14 @@ const static struct component_ops cam_actuator_component_ops = {
 	.unbind = cam_actuator_component_unbind,
 };
 
-static int32_t cam_actuator_platform_remove(
+static void cam_actuator_platform_remove(
 	struct platform_device *pdev)
 {
 	component_del(&pdev->dev, &cam_actuator_component_ops);
-	return 0;
+	return;
 }
 
-static int32_t cam_actuator_driver_i2c_remove(struct i2c_client *client)
+static void cam_actuator_driver_i2c_remove(struct i2c_client *client)
 {
 	struct cam_actuator_ctrl_t      *a_ctrl =
 		i2c_get_clientdata(client);
@@ -402,7 +403,7 @@ static int32_t cam_actuator_driver_i2c_remove(struct i2c_client *client)
 	/* Handle I2C Devices */
 	if (!a_ctrl) {
 		CAM_ERR(CAM_ACTUATOR, "Actuator device is NULL");
-		return -EINVAL;
+		return;
 	}
 
 	CAM_INFO(CAM_ACTUATOR, "i2c remove invoked");
@@ -421,7 +422,7 @@ static int32_t cam_actuator_driver_i2c_remove(struct i2c_client *client)
 	v4l2_set_subdevdata(&a_ctrl->v4l2_dev_str.sd, NULL);
 	kfree(a_ctrl);
 
-	return 0;
+	return;
 }
 
 static const struct of_device_id cam_actuator_driver_dt_match[] = {

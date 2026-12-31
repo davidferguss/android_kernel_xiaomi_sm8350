@@ -328,6 +328,8 @@ static int cam_cpas_parse_node_tree(struct cam_cpas *cpas_core,
 					cpas_core->axi_port[mnoc_idx].bus_client
 					.common_data.dst_id = dst_args.args[0];
 					cpas_core->axi_port[mnoc_idx].bus_client
+					.common_data.icc_np = mnoc_node;
+					cpas_core->axi_port[mnoc_idx].bus_client
 						.common_data.num_usecases = 2;
 				} else {
 					rc =  of_property_read_string(
@@ -717,6 +719,7 @@ int cam_cpas_get_custom_dt_info(struct cam_hw_info *cpas_hw,
 		}
 
 		cpas_core->ahb_bus_client.common_data.dst_id = dst_args.args[0];
+		cpas_core->ahb_bus_client.common_data.icc_np = of_node;
 
 		rc = of_property_read_u32(of_node, "cam-ahb-num-cases",
 			&cpas_core->ahb_bus_client.common_data.num_usecases);
