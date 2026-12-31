@@ -7352,6 +7352,13 @@ static void cnss_get_pm_domain_info(struct cnss_plat_data *plat_priv)
 
 static bool cnss_use_fw_path_with_prefix(struct cnss_plat_data *plat_priv)
 {
+	/* vili keeps amss.bin, m3.bin and the board data in the root of the
+	 * firmware partition. 5.4 got there through the MHI fallback image,
+	 * which this MHI host no longer has.
+	 */
+	if (of_machine_is_compatible("qcom,lahaina"))
+		return false;
+
 	return (of_property_read_bool(plat_priv->plat_dev->dev.of_node,
 				      "qcom,converged-dt") ||
 		of_property_read_bool(plat_priv->plat_dev->dev.of_node,

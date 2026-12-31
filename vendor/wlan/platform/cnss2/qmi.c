@@ -7,6 +7,7 @@
 #include <linux/module.h>
 #include <linux/soc/qcom/qmi.h>
 #include <linux/vmalloc.h>
+#include <linux/hwid.h>
 
 #include "bus.h"
 #include "debug.h"
@@ -25,7 +26,10 @@
 #define BIN_BDF_FILE_NAME_GF		"bdwlang.bin"
 #define BIN_BDF_FILE_NAME_PREFIX	"bdwlan.b"
 #define BIN_BDF_FILE_NAME_GF_PREFIX	"bdwlang.b"
-#define REGDB_FILE_NAME			"regdb.bin"
+#define REGDB_FILE_NAME			"regdb_xiaomi.bin"
+/* RF calibration of the Xiaomi 11T Pro (K3S); India has other antennas */
+#define ELF_BDF_VILI			"bd_k3s.elf"
+#define ELF_BDF_VILI_INDIA		"bd_k3sin.elf"
 #define HDS_FILE_NAME			"hds.bin"
 #define CHIP_ID_GF_MASK			0x10
 
@@ -895,8 +899,9 @@ static int cnss_get_bdf_file_name(struct cnss_plat_data *plat_priv,
 				snprintf(filename_tmp, filename_len,
 					 ELF_BDF_FILE_NAME_GF);
 			else
-				snprintf(filename_tmp, filename_len,
-					 ELF_BDF_FILE_NAME);
+				snprintf(filename_tmp, filename_len, "%s",
+					 get_hw_country_version() == CountryIndia ?
+					 ELF_BDF_VILI_INDIA : ELF_BDF_VILI);
 		} else if (plat_priv->board_info.board_id < 0xFF) {
 			if (plat_priv->chip_info.chip_id & CHIP_ID_GF_MASK)
 				snprintf(filename_tmp, filename_len,
