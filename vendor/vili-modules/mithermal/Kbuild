@@ -1,1 +1,2 @@
 obj-m += mi_thermal.o
+ccflags-y += -I$(src)/../compat

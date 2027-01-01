@@ -19,6 +19,7 @@
 #include <linux/power_supply.h>
 #include <linux/slab.h>
 #include <linux/thermal.h>
+#include <drm/mi_disp_notifier.h>
 
 static char *board_sensor = "VIRTUAL-SENSOR";
 module_param(board_sensor, charp, 0444);
@@ -87,10 +88,11 @@ static ssize_t board_sensor_show(struct device *d, struct device_attribute *a, c
 }
 static DEVICE_ATTR(board_sensor, 0444, board_sensor_show, NULL);
 
-/* nothing on 6.12 says when the panel turns off; report it on */
+/* 1 while the panel is on; 0 when it is off or in a low power mode, as on 5.4 */
+static atomic_t screen_state = ATOMIC_INIT(1);
 static ssize_t screen_state_show(struct device *d, struct device_attribute *a, char *buf)
 {
-	return sysfs_emit(buf, "1\n");
+	return sysfs_emit(buf, "%d\n", atomic_read(&screen_state));
 }
 static DEVICE_ATTR(screen_state, 0444, screen_state_show, NULL);
 
@@ -195,6 +197,33 @@ static int usb_changed(struct notifier_block *nb, unsigned long event, void *dat
 }
 static struct notifier_block usb_nb = { .notifier_call = usb_changed };
 
+static int screen_changed(struct notifier_block *nb, unsigned long event, void *data)
+{
+	struct mi_disp_notifier *evdata = data;
+	int on;
+
+	if (event != MI_DISP_DPMS_EVENT || !evdata || !evdata->data ||
+	    evdata->disp_id != MI_DISPLAY_PRIMARY)
+		return NOTIFY_OK;
+
+	switch (*(int *)evdata->data) {
+	case MI_DISP_DPMS_ON:
+		on = 1;
+		break;
+	case MI_DISP_DPMS_LP1:
+	case MI_DISP_DPMS_LP2:
+	case MI_DISP_DPMS_POWERDOWN:
+		on = 0;
+		break;
+	default:
+		return NOTIFY_OK;
+	}
+	if (atomic_xchg(&screen_state, on) != on && msg_dev)
+		sysfs_notify(&msg_dev->kobj, NULL, "screen_state");
+	return NOTIFY_OK;
+}
+static struct notifier_block screen_nb = { .notifier_call = screen_changed };
+
 /* a cooling device that never cools, only there for its class */
 static int dummy_get_max(struct thermal_cooling_device *c, unsigned long *s)
 {
@@ -234,6 +263,9 @@ static int __init mi_thermal_init(void)
 	ret = power_supply_reg_notifier(&usb_nb);
 	if (ret)
 		pr_warn("mi_thermal: no usb_online updates: %d\n", ret);
+	ret = mi_disp_register_client(&screen_nb);
+	if (ret < 0)
+		pr_warn("mi_thermal: no screen_state updates: %d\n", ret);
 	return 0;
 }
 
@@ -241,6 +273,7 @@ static void __exit mi_thermal_exit(void)
 {
 	int cpu;
 
+	mi_disp_unregister_client(&screen_nb);
 	power_supply_unreg_notifier(&usb_nb);
 	for (cpu = 0; cpu < NR_CPUS; cpu++) {
 		if (!limit_policy[cpu])

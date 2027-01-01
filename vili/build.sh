@@ -85,7 +85,7 @@ modules() {
 	local m=vili-modules soc="-I$SOC/include -I$SOC/include/uapi" w=$V/wlan q=$V/wlan/qcacld-3.0 x
 	local fence="-I$V/mm-drivers/hw_fence/include -I$V/mm-drivers/sync_fence/include"
 	JM=$(((J + 3) / 4))
-	for x in adsprpc btpower dspboot fpc_tee goodix_tee hwid ioncompat irspi mithermal subsys_compat synx usbrole video xiaomitouch mi_disp; do
+	for x in adsprpc btpower dspboot fpc_tee goodix_tee hwid ioncompat irspi subsys_compat synx usbrole video xiaomitouch mi_disp; do
 		mod $x $m/$x "" "" &
 	done
 	mod nfc nfc-driver "" "" CONFIG_NXP_NFC_I2C=m &
@@ -95,6 +95,7 @@ modules() {
 	mod securemsm securemsm-kernel "" "" SSG_MODULE_ROOT="$V/securemsm-kernel" CONFIG_ARCH_LAHAINA=y CONFIG_DISABLE_TEST_MODULES=y CONFIG_QSEECOM=m SOCINCLUDE="$soc" &
 	join
 	mod fts_spi $m/fts_spi "$m/xiaomitouch $m/mi_disp" "" &
+	mod mithermal $m/mithermal $m/mi_disp "" &
 	mod btfmslim $m/btfmslim $m/btpower "" &
 	mod cvp $m/cvp $m/synx "" &
 	mod camera camera54/drivers $m/synx "-Wno-format -Wno-error" CONFIG_SPECTRA_CAMERA=m CONFIG_SPECTRA_ISP=y CONFIG_SPECTRA_SENSOR=y \
