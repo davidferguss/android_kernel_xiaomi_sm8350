@@ -23,6 +23,7 @@
 #include <linux/hrtimer.h>
 #include <linux/anon_inodes.h>
 #include <linux/timerfd.h>
+#include <linux/suspend.h>
 #include <linux/syscalls.h>
 #include <linux/compat.h>
 #include <linux/rcupdate.h>
@@ -123,6 +124,9 @@ static void timerfd_resume_work(struct work_struct *work)
 }
 
 static DECLARE_WORK(timerfd_work, timerfd_resume_work);
+#ifdef CONFIG_SUSPEND
+static bool timerfd_resume_pending;
+#endif
 
 /*
  * Invoked from timekeeping_resume(). Defer the actual update to work so
@@ -130,8 +134,42 @@ static DECLARE_WORK(timerfd_work, timerfd_resume_work);
  */
 void timerfd_resume(void)
 {
+#ifdef CONFIG_SUSPEND
+	/*
+	 * With suspend-to-idle this runs every time the last idle CPU takes an
+	 * interrupt, also when that isn't a wakeup and s2idle_loop() is about to
+	 * go back to sleep. Waking the readers then activates the wakeup source
+	 * of an EPOLLWAKEUP epoll (Android's AlarmManager), which turns each of
+	 * those interrupts into a full resume. Tell them once the system is
+	 * really awake.
+	 */
+	if (pm_suspend_target_state == PM_SUSPEND_TO_IDLE) {
+		WRITE_ONCE(timerfd_resume_pending, true);
+		return;
+	}
+#endif
 	schedule_work(&timerfd_work);
 }
+
+#ifdef CONFIG_SUSPEND
+static int timerfd_pm_notify(struct notifier_block *nb, unsigned long event,
+			     void *data)
+{
+	if (event == PM_POST_SUSPEND && READ_ONCE(timerfd_resume_pending)) {
+		WRITE_ONCE(timerfd_resume_pending, false);
+		schedule_work(&timerfd_work);
+	}
+	return NOTIFY_DONE;
+}
+
+static int __init timerfd_pm_init(void)
+{
+	static struct notifier_block nb = { .notifier_call = timerfd_pm_notify };
+
+	return register_pm_notifier(&nb);
+}
+late_initcall(timerfd_pm_init);
+#endif
 
 static void __timerfd_remove_cancel(struct timerfd_ctx *ctx)
 {
