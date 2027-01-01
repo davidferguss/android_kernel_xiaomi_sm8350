@@ -136,3 +136,184 @@
 	vdd-supply = <&pm8350_l5>;
 	qcom,vdd-voltage-level = <0 880000 888000>;
 };
+
+/*
+ * The CPU to memory frequency maps of v2, from 5.4's lahaina-v2.dtsi. The ones
+ * in lahaina.dtsi are for v1, whose CPUs stop at 2.4 GHz: they ask for the top
+ * DDR and LLCC frequencies well before v2's prime core gets to 2.84 GHz, and
+ * never for the top L3 one. As on 5.4, the prime core also counts for the gold
+ * monitors of DDR, LLCC and DDR QoS.
+ */
+&qcom_memlat {
+	ddr {
+		silver {
+			ddr4-tbl {
+				qcom,cpufreq-memfreq-tbl =
+					<  300000  200000 >,
+					<  806400  451000 >,
+					< 1209600  547000 >,
+					< 1497600  768000 >,
+					< 1804800 1017000 >;
+			};
+
+			ddr5-tbl {
+				qcom,cpufreq-memfreq-tbl =
+					<  300000  200000 >,
+					<  806400  451000 >,
+					< 1209600  547000 >,
+					< 1497600  768000 >,
+					< 1804800 1555000 >;
+			};
+		};
+
+		gold {
+			qcom,cpulist = <&CPU4 &CPU5 &CPU6 &CPU7>;
+			ddr4-tbl {
+				qcom,cpufreq-memfreq-tbl =
+					<  300000  200000 >,
+					<  710400  451000 >,
+					<  844800  547000 >,
+					< 1075200  768000 >,
+					< 1324800 1017000 >,
+					< 1881600 1555000 >,
+					< 2419200 1708000 >,
+					< 2841600 2133000 >;
+			};
+
+			ddr5-tbl {
+				qcom,cpufreq-memfreq-tbl =
+					<  300000  200000 >,
+					<  710400  451000 >,
+					<  844800  547000 >,
+					< 1075200  768000 >,
+					< 1881600 1555000 >,
+					< 2592000 2092000 >,
+					< 2841600 3196000 >;
+			};
+		};
+
+		prime {
+			ddr4-tbl {
+				qcom,cpufreq-memfreq-tbl =
+					< 2592000  200000 >,
+					< 2841600 2133000 >;
+			};
+
+			ddr5-tbl {
+				qcom,cpufreq-memfreq-tbl =
+					< 2592000  200000 >,
+					< 2841600 3196000 >;
+			};
+		};
+
+		gold-compute {
+			qcom,cpulist = <&CPU4 &CPU5 &CPU6 &CPU7>;
+			ddr4-tbl {
+				qcom,cpufreq-memfreq-tbl =
+					< 1881600  200000 >,
+					< 2841600 1017000 >;
+			};
+
+			ddr5-tbl {
+				qcom,cpufreq-memfreq-tbl =
+					< 1881600  200000 >,
+					< 2841600 1555000 >;
+			};
+		};
+	};
+
+	llcc {
+		silver {
+			qcom,cpufreq-memfreq-tbl =
+				<  300000 150000 >,
+				<  806400 300000 >,
+				< 1497600 466000 >,
+				< 1804800 600000 >;
+		};
+
+		gold {
+			qcom,cpulist = <&CPU4 &CPU5 &CPU6 &CPU7>;
+			qcom,cpufreq-memfreq-tbl =
+				<  300000  150000 >,
+				<  710400  300000 >,
+				< 1075200  466000 >,
+				< 1324800  600000 >,
+				< 1881600  806000 >,
+				< 2592000  933000 >,
+				< 2841600 1000000 >;
+		};
+
+		gold-compute {
+			qcom,cpufreq-memfreq-tbl =
+				< 1881600 150000 >,
+				< 2841600 600000 >;
+		};
+	};
+
+	l3 {
+		silver {
+			qcom,cpufreq-memfreq-tbl =
+				<  300000  300000 >,
+				<  403200  403200 >,
+				<  499200  499200 >,
+				<  691200  614400 >,
+				<  806400  710400 >,
+				<  902400  883200 >,
+				< 1094400  979200 >,
+				< 1209600 1056000 >,
+				< 1305600 1152000 >,
+				< 1401600 1248000 >,
+				< 1497600 1324800 >,
+				< 1612800 1420800 >,
+				< 1708800 1516800 >,
+				< 1804800 1593600 >;
+		};
+
+		gold {
+			qcom,cpufreq-memfreq-tbl =
+				<  300000  300000 >,
+				<  710400  499200 >,
+				<  960000  614400 >,
+				< 1209600  883200 >,
+				< 1440000 1056000 >,
+				< 1766400 1248000 >,
+				< 2112000 1324800 >,
+				< 2419200 1516800 >,
+				< 2841600 1593600 >;
+		};
+
+		prime {
+			qcom,cpufreq-memfreq-tbl =
+				<  300000  300000 >,
+				<  710400  499200 >,
+				<  960000  614400 >,
+				< 1209600  883200 >,
+				< 1440000 1056000 >,
+				< 1766400 1248000 >,
+				< 2112000 1324800 >,
+				< 2419200 1516800 >,
+				< 2841600 1593600 >;
+		};
+
+		prime-compute {
+			qcom,cpufreq-memfreq-tbl =
+				< 2035200  300000 >,
+				< 2814600 1593600 >;
+		};
+	};
+
+	ddrqos {
+		gold {
+			qcom,cpulist = <&CPU4 &CPU5 &CPU6 &CPU7>;
+			qcom,cpufreq-memfreq-tbl =
+				< 1881600 0 >,
+				< 2841600 1 >;
+		};
+
+		prime {
+			qcom,cpufreq-memfreq-tbl =
+				< 2035200 0 >,
+				< 2841600 1 >;
+		};
+	};
+};
