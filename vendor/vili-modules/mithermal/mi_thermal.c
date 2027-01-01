@@ -104,16 +104,14 @@ static ssize_t usb_online_show(struct device *d, struct device_attribute *a, cha
 static DEVICE_ATTR(usb_online, 0444, usb_online_show, NULL);
 
 /*
- * mi_thermald caps the big cores hard as soon as its virtual skin sensor
- * passes 35 C (down to 940 MHz on gold), which made the UI stutter in plain
- * use, often while charging. Its configs are encrypted, so keep its caps
- * from going below these floors instead; 0 leaves its cap as it is. The
- * SoC's own thermal limits and the charging limits are not affected.
+ * The lowest caps mi_thermald may set on the big cores. 0 leaves its caps as
+ * they are, which is what 5.4 did: redwood used 2.4 GHz for both, and on vili,
+ * whose gold cores stop at 2.42 GHz, that turns Xiaomi's thermal limits off.
  */
-static unsigned int gold_limit_floor = 2400000;
+static unsigned int gold_limit_floor;
 module_param(gold_limit_floor, uint, 0644);
 MODULE_PARM_DESC(gold_limit_floor, "Lowest cap mi_thermald may set on the gold CPUs, in kHz");
-static unsigned int prime_limit_floor = 2400000;
+static unsigned int prime_limit_floor;
 module_param(prime_limit_floor, uint, 0644);
 MODULE_PARM_DESC(prime_limit_floor, "Lowest cap mi_thermald may set on the prime CPU, in kHz");
 
