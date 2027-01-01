@@ -3,3 +3,8 @@
 #include <dt-bindings/clock/qcom,aop-qmp.h>
 #include "../gpu/lahaina-v2-gpu.dtsi"
 #include "vili-gpu-pwrlevels.dtsi"
+
+/* The names lahaina-thermal.dtsi gives the zones, those of 5.4 */
+&msm_gpu {
+	qcom,tzone-names = "gpuss-0-usr", "gpuss-1-usr";
+};
