@@ -1851,7 +1851,7 @@ static int  cs35l41_digital_mute(struct snd_soc_dai *dai, int mute, int directio
 	struct cs35l41_private *cs35l41 =
 				  snd_soc_component_get_drvdata(dai->component);
 
-	dev_info(cs35l41->dev, "%s: %d\n", __func__, mute);
+	dev_dbg(cs35l41->dev, "%s: %d\n", __func__, mute);
 
 	if (mute) {
 		regmap_update_bits(cs35l41->regmap,CS35L41_AMP_DIG_VOL_CTRL,

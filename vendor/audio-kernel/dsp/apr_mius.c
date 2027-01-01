@@ -196,7 +196,7 @@ int32_t mi_ultrasound_apr_set_parameter(int32_t port_id, uint32_t param_id,
 		(struct afe_mi_ultrasound_set_params_t *)user_params,
 		length);
 
-	pr_info("[MIUS]: %s param_id %x status %d\n", __func__, param_id, ret);
+	pr_debug("[MIUS]: %s param_id %x status %d\n", __func__, param_id, ret);
 
 	return ret;
 }

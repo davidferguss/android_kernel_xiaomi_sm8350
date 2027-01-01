@@ -6584,8 +6584,6 @@ static int fts_drm_state_chg_callback(struct notifier_block *nb,
 	struct mi_disp_notifier *evdata = data;
 	unsigned int blank;
 
-	logError(0, "%s %s: fts notifier begin!\n", tag, __func__);
-
 	if (evdata->disp_id != MI_DISPLAY_PRIMARY) {
 		logError(1, "%s %s: not primary display\n", tag, __func__);
 		return NOTIFY_OK;
@@ -6594,7 +6592,7 @@ static int fts_drm_state_chg_callback(struct notifier_block *nb,
 	if (evdata && evdata->data && info) {
 
 		blank = *(int *)(evdata->data);
-		logError(1, "%s %s: val:%lu,blank:%u\n", tag, __func__, val, blank);
+		pr_debug("%s %s: val:%lu,blank:%u\n", tag, __func__, val, blank);
 
 		if (val == MI_DISP_DPMS_EARLY_EVENT && (blank == MI_DISP_DPMS_POWERDOWN ||
 			blank == MI_DISP_DPMS_LP1 || blank == MI_DISP_DPMS_LP2)) {
