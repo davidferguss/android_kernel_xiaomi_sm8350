@@ -2978,8 +2978,9 @@ static void inv_args(struct smq_invoke_ctx *ctx)
 				if (((buf_page_size(ctx->overps[i]->mend -
 				ctx->overps[i]->mstart)) == map->size) ||
 				ctx->overps[i]->do_cmo) {
+					/* Only a FROM_DEVICE begin invalidates */
 					dma_buf_begin_cpu_access(map->buf,
-						DMA_TO_DEVICE);
+						DMA_FROM_DEVICE);
 					dma_buf_end_cpu_access(map->buf,
 						DMA_FROM_DEVICE);
 					ADSPRPC_DEBUG(
@@ -3015,7 +3016,7 @@ static void inv_args(struct smq_invoke_ctx *ctx)
 					}
 					mmap_read_unlock(current->mm);
 					dma_buf_begin_cpu_access_partial(
-						map->buf, DMA_TO_DEVICE, offset,
+						map->buf, DMA_FROM_DEVICE, offset,
 						inv_len);
 					dma_buf_end_cpu_access_partial(map->buf,
 						DMA_FROM_DEVICE, offset,
